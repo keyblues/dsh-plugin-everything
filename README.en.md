@@ -48,13 +48,13 @@ in milliseconds — the call goes straight to the SDK DLL in-process, with no su
 ## Install
 
 **TL;DR: in DSH Desktop open Plugins → install task and enter `dsh-plugin-everything`.**
-The installer pulls the latest version from the npm registry (currently `1.1.1`); the
+The installer pulls the latest version from the npm registry (currently `1.1.2`); the
 `everything_search` / `everything_status` tools appear immediately, no Harness restart needed.
 
 ### Option 1: npm package (recommended)
 
 DSH Desktop: Plugins → install task → enter `dsh-plugin-everything`
-(use `dsh-plugin-everything@1.1.1` to pin a version).
+(use `dsh-plugin-everything@1.1.2` to pin a version).
 
 DSH Desktop bundles the `dsh` command starting with `0.2.0-rc.2`. Initialize the desktop profile
 and fully quit Desktop before running this command.
@@ -77,10 +77,10 @@ Update to the latest version by running the same `add` again.
 
 ### Option 2: GitHub release tarball / local `.tgz` (offline, pinned version)
 
-1. Download `dsh-plugin-everything-1.1.1.tgz` from
+1. Download `dsh-plugin-everything-1.1.2.tgz` from
    [Releases](https://github.com/keyblues/dsh-plugin-everything/releases).
 2. Enter that tarball's absolute path in the Desktop installer
-   (e.g. `C:\Downloads\dsh-plugin-everything-1.1.1.tgz`), or ask the agent to run
+   (e.g. `C:\Downloads\dsh-plugin-everything-1.1.2.tgz`), or ask the agent to run
    `plugin_manager install_bundle target=<tgz path>`.
 
 Useful when npm is unavailable or a fixed version must be installed offline.
@@ -99,8 +99,8 @@ Enter the directory's absolute path in the Desktop installer, or ask the agent t
 | Input | Notes |
 | --- | --- |
 | `dsh-plugin-everything` | **npm package name (recommended)**: installs the latest version from the npm registry |
-| `dsh-plugin-everything@1.1.1` | npm package name with a pinned version |
-| `C:\Downloads\dsh-plugin-everything-1.1.1.tgz` | local release tarball / `.tgz` path |
+| `dsh-plugin-everything@1.1.2` | npm package name with a pinned version |
+| `C:\Downloads\dsh-plugin-everything-1.1.2.tgz` | local release tarball / `.tgz` path |
 | `C:\path\to\everything-plugin` | local directory (a clone of this repository) |
 | `https://github.com/keyblues/dsh-plugin-everything` | GitHub repository address; pnpm still has to reach github.com, so a restricted network fails with `ECONNRESET` — use the “use mainland China mirror” action or one of the inputs above |
 
@@ -211,7 +211,7 @@ index.js  ── worker_threads ──▶  sdk-worker.cjs
 
 | Item | Value |
 | --- | --- |
-| Declared range (`engines.dsh`) | `>=0.1.7-rc.1 <0.3.0-0` |
+| Declared range (`engines.dsh`) | `>=0.1.7-rc.1 <0.4.0-0` |
 | Earliest RC verified end to end | **`0.1.7-rc.1`** (Windows x64, npm Web and official Desktop Host) |
 
 On `0.1.7-rc.1`, the installed plugin ran real search and status queries through the Everything SDK
@@ -230,7 +230,7 @@ releases use their original compatibility rules.
 To run anyway, grant an exact-version exemption (this does not widen the declared range):
 
 ```powershell
-dsh plugin --profile desktop allow-version dsh-plugin-everything@1.1.1 --dsh-version <runtime version> --accept-risk
+dsh plugin --profile desktop allow-version dsh-plugin-everything@1.1.2 --dsh-version <runtime version> --accept-risk
 ```
 
 or use `set_version_exemption` in the plugin manager after the user accepts the risk. After a DSH
