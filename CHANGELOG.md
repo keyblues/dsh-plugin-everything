@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- 修复：Everything SDK 在 DSH 默认的 `nodeLinker: hoisted` profile 下加载失败，报
+  `Mismatched native Koffi modules`。宿主根目录的 `@koromix/koffi-win32-x64@3.1.1` 会先被
+  `loadStatic()` 的裸包名解析命中，与插件自带的 koffi 3.3.4 版本不匹配；改为先走
+  `loadDynamic()`（显式指向 `vendor/@koromix/koffi-<platform>-<arch>`），找不到再回退
+  `loadStatic()`。
+- 新增 `scripts/koffi-resolution-smoke.mjs` 回归测试：用 `NODE_PATH` 注入一个版本不符的同名包，
+  断言加载到的仍是自带的 3.3.4；非 win32-x64 平台跳过。已并入 `npm test`。
+
 ## v1.2.0 (2026-12-14)
 
 - **隔离 SDK 工作进程与超时自愈**：将 `sdk-worker.cjs` 从 `worker_threads` 迁移为独立隔离的 `child_process.fork` 子进程（`ELECTRON_RUN_AS_NODE=1`），并在 `lib/bridge.js` 中对超时请求直接 `SIGKILL` 终止卡住的原生工作进程、设置 `retireTimeoutMs` 回收上限、释放引用时立即驱逐旧桥接。彻底解决慢查询超时后因 `Everything64.dll` 进程级临界区锁死与 `worker.terminate()` 无法打断阻塞调用导致的桥接永久卡死问题，同时中止 Everything 侧的失控扫描，后续查询毫秒级自动恢复。
