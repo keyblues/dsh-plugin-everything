@@ -56,7 +56,7 @@ dsh plugin --profile web add dsh-plugin-everything
 dsh web
 ```
 
-Run the same `add` command to upgrade, or pin a version with `dsh-plugin-everything@1.2.0`.
+Run the same `add` command to upgrade, or pin a version with `dsh-plugin-everything@1.2.1`.
 
 <details>
 <summary>Alternative install methods, Desktop installer inputs, and uninstall</summary>
@@ -66,8 +66,8 @@ Run the same `add` command to upgrade, or pin a version with `dsh-plugin-everyth
 | Input | Notes |
 | --- | --- |
 | `dsh-plugin-everything` | **npm package name (recommended)**: installs the latest release from npm |
-| `dsh-plugin-everything@1.2.0` | npm package name with an explicit version |
-| `C:\Downloads\dsh-plugin-everything-1.2.0.tgz` | Local `.tgz` tarball (offline or pinned release) |
+| `dsh-plugin-everything@1.2.1` | npm package name with an explicit version |
+| `C:\Downloads\dsh-plugin-everything-1.2.1.tgz` | Local `.tgz` tarball (offline or pinned release) |
 | `C:\path\to\dsh-plugin-everything` | Local source checkout (reinstall after edits) |
 | `https://github.com/keyblues/dsh-plugin-everything` | GitHub repo URL (use the China mirror option if `git` hits `ECONNRESET`) |
 
@@ -175,7 +175,7 @@ client.js           Web/Desktop tool cards, local filtering, and live settings t
 DSH `0.2.1-rc.1+` validates `engines.dsh` during install and startup. To test against an undeclared runtime explicitly, grant an exact-version exemption:
 
 ```powershell
-dsh plugin --profile desktop allow-version dsh-plugin-everything@1.2.0 --dsh-version <runtime-version> --accept-risk
+dsh plugin --profile desktop allow-version dsh-plugin-everything@1.2.1 --dsh-version <runtime-version> --accept-risk
 ```
 
 ### Verification
