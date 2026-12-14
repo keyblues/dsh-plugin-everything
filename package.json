@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-everything",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Search indexed files and folders from DeepSeek Harness via the official Everything SDK. Paginated whole-disk queries, interactive Web cards, and self-healing worker isolation — no es.exe or HTTP server. DSH 插件，通过官方 Everything SDK 毫秒级分页查询全盘索引，提供交互式工具卡片与隔离进程自愈，无需 es.exe 或 HTTP 服务。",
   "keywords": [
     "dsh-plugin",
@@ -14,7 +14,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.1.7-rc.1 <0.3.0-0 || 0.3.0-rc.1"
+    "dsh": ">=0.1.7-rc.1 <0.4.0-0"
   },
   "author": {
     "name": "keyblues",

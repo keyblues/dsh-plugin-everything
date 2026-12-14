@@ -56,7 +56,7 @@ dsh plugin --profile web add dsh-plugin-everything
 dsh web
 ```
 
-更新至最新版只需重新执行一次 `add`；固定版本可写 `dsh-plugin-everything@1.2.1`。
+更新至最新版只需重新执行一次 `add`；固定版本可写 `dsh-plugin-everything@1.2.2`。
 
 <details>
 <summary>其他安装方式、安装器输入对照与卸载方法</summary>
@@ -66,8 +66,8 @@ dsh web
 | 输入内容 | 说明 |
 | --- | --- |
 | `dsh-plugin-everything` | **npm 包名（推荐）**：从 npm registry 安装最新版 |
-| `dsh-plugin-everything@1.2.1` | npm 包名 + 指定版本 |
-| `C:\Downloads\dsh-plugin-everything-1.2.1.tgz` | 本地 Release 包 / `.tgz` 绝对路径（离线、固定版本） |
+| `dsh-plugin-everything@1.2.2` | npm 包名 + 指定版本 |
+| `C:\Downloads\dsh-plugin-everything-1.2.2.tgz` | 本地 Release 包 / `.tgz` 绝对路径（离线、固定版本） |
 | `C:\path\to\dsh-plugin-everything` | 本地源码目录（开发调试，改完代码重装即生效） |
 | `https://github.com/keyblues/dsh-plugin-everything` | GitHub 仓库地址（受限网络若报 `ECONNRESET` 可点界面「改用国内镜像」） |
 
@@ -169,13 +169,13 @@ client.js           注册 Web/Desktop 卡片视图、交互状态与插件配�
 
 | 项目 | 说明 |
 | --- | --- |
-| 声明支持范围（`engines.dsh`） | `>=0.1.7-rc.1 <0.3.0-0 || 0.3.0-rc.1` |
+| 声明支持范围（`engines.dsh`） | `>=0.1.7-rc.1 <0.4.0-0` |
 | 最低端到端实测版本 | **`0.1.7-rc.1`**（Windows x64，npm Web 与 Desktop 宿主） |
 
 自 DSH `0.2.1-rc.1` 起会在安装与启动时校验 `engines.dsh`。若需在未声明版本上强行试运行，可显式授予精确版本豁免：
 
 ```powershell
-dsh plugin --profile desktop allow-version dsh-plugin-everything@1.2.1 --dsh-version <运行时版本> --accept-risk
+dsh plugin --profile desktop allow-version dsh-plugin-everything@1.2.2 --dsh-version <运行时版本> --accept-risk
 ```
 
 ### 本地验证

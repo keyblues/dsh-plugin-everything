@@ -1,7 +1,10 @@
 # Changelog
 
-## v1.2.1 (2026-12-14)
+## v1.2.2 (2026-12-14)
 
+- 修复 `engines.dsh` 兼容范围：恢复为 `>=0.1.7-rc.1 <0.4.0-0`。v1.2.1 的
+  `>=0.1.7-rc.1 <0.3.0-0 || 0.3.0-rc.1` 会排除 DSH 0.3.0 正式版及后续版本；
+  v1.2.1 已从 npm 与 GitHub Release 撤回，请使用 v1.2.2。
 - 修复：Everything SDK 在 DSH 默认的 `nodeLinker: hoisted` profile 下加载失败，报
   `Mismatched native Koffi modules`。宿主根目录的 `@koromix/koffi-win32-x64@3.1.1` 会先被
   `loadStatic()` 的裸包名解析命中，与插件自带的 koffi 3.3.4 版本不匹配；改为先走
@@ -9,7 +12,7 @@
   `loadStatic()`。
 - 新增 `scripts/koffi-resolution-smoke.mjs` 回归测试：用 `NODE_PATH` 注入一个版本不符的同名包，
   断言加载到的仍是自带的 3.3.4；非 win32-x64 平台跳过。已并入 `npm test`。
-- README（中/英）中的固定版本示例同步更新到 1.2.1。
+- README（中/英）中的固定版本示例同步更新到 1.2.2。
 
 ## v1.2.0 (2026-12-14)
 
