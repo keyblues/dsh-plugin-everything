@@ -1,6 +1,12 @@
 # Third-party notices
 
-This plugin redistributes the following unmodified third-party artifacts.
+This plugin redistributes the following third-party artifacts.
+
+## Configuration runtime
+
+The MIT-licensed ESM builds of @deepseek-ai/schemastery 3.20.0 and @deepseek-ai/cosmokit 1.10.0
+come from DSH Desktop 0.3.0-rc.1. The Schemastery import points to the bundled Cosmokit module.
+See `vendor/schemastery/LICENSE` and `vendor/cosmokit/LICENSE` for the license texts.
 
 ## Everything SDK — `native/Everything64.dll`
 

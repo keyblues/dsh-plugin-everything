@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-everything",
-  "version": "1.1.1",
-  "description": "DeepSeek Harness (DSH) plugin: whole-disk file search through the official voidtools Everything SDK, called in-process over N-API FFI — millisecond-level queries without es.exe or an HTTP server, plus dedicated Web UI tool cards. DSH 插件：经官方 Everything SDK 在进程内查询全盘索引，毫秒级返回路径、大小与修改时间，无需 es.exe 与 HTTP 服务，并提供 Web 工具卡片。",
+  "version": "1.2.0",
+  "description": "Search indexed files and folders from DeepSeek Harness via the official Everything SDK. Paginated whole-disk queries, interactive Web cards, and self-healing worker isolation — no es.exe or HTTP server. DSH 插件，通过官方 Everything SDK 毫秒级分页查询全盘索引，提供交互式工具卡片与隔离进程自愈，无需 es.exe 或 HTTP 服务。",
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",
@@ -14,7 +14,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.1.7-rc.1 <0.3.0-0"
+    "dsh": ">=0.1.7-rc.1 <0.3.0-0 || 0.3.0-rc.1"
   },
   "author": {
     "name": "keyblues",
@@ -32,7 +32,8 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node scripts/host-meta-smoke.mjs && node scripts/render-smoke.mjs"
+    "test": "node --test && node scripts/host-meta-smoke.mjs && node scripts/render-smoke.mjs",
+    "test:sdk": "node scripts/verify-sdk.mjs"
   },
   "type": "module",
   "os": [
@@ -50,6 +51,10 @@
   "files": [
     "index.js",
     "client.js",
+    "docs/inspect-button.md",
+    "lib/*.js",
+    "vendor/cosmokit/",
+    "vendor/schemastery/",
     "sdk-worker.cjs",
     "native/Everything64.dll",
     "vendor/koffi/index.cjs",
@@ -78,7 +83,9 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-ui-tool"
+        "@deepseek-ai/dsh-client-ui-tool",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
       ]
     }
   }

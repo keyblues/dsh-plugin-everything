@@ -1,15 +1,11 @@
-// Everything SDK bridge worker.
-//
-// Runs the official voidtools Everything SDK DLL (Everything64.dll) through the
-// vendored N-API FFI module (koffi) inside a worker thread, so a slow or hung
-// Everything IPC query can never block the Harness Host event loop.
-//
-// Protocol: the parent posts { id, type: 'query' | 'status', ... } and the
-// worker always answers with { id, ok, ... }. All SDK state lives in this
-// worker; the parent serialises requests through one pending map.
 'use strict';
 
-const { parentPort, workerData } = require('node:worker_threads');
+const [dllPath, koffiPath] = process.argv.slice(2);
+if (typeof process.send !== 'function' || !dllPath || !koffiPath) {
+  process.exit(1);
+}
+
+process.on('disconnect', () => process.exit(0));
 
 const REQUEST_FLAGS =
   0x00000001 | // EVERYTHING_REQUEST_FILE_NAME
@@ -33,190 +29,111 @@ const ERROR_TEXT = {
   9: 'invalid parameter'
 };
 
-let sdk = null;
-let initError = null;
-
 function loadSdk() {
-  if (sdk !== null) return sdk;
-  if (initError !== null) throw initError;
-  try {
-    const koffi = require(workerData.koffiPath);
-    const lib = koffi.load(workerData.dllPath);
-    const fn = (signature) => lib.func(signature);
-    sdk = {
-      koffi,
-      SetSearch: fn('void __stdcall Everything_SetSearchW(const char16_t *text)'),
-      SetMatchPath: fn('void __stdcall Everything_SetMatchPath(int enable)'),
-      SetMatchCase: fn('void __stdcall Everything_SetMatchCase(int enable)'),
-      SetMax: fn('void __stdcall Everything_SetMax(uint32_t max_results)'),
-      SetOffset: fn('void __stdcall Everything_SetOffset(uint32_t offset)'),
-      SetSort: fn('void __stdcall Everything_SetSort(uint32_t sort)'),
-      SetRequestFlags: fn('void __stdcall Everything_SetRequestFlags(uint32_t flags)'),
-      Query: fn('int __stdcall Everything_QueryW(int wait)'),
-      GetLastError: fn('uint32_t __stdcall Everything_GetLastError()'),
-      GetNumResults: fn('uint32_t __stdcall Everything_GetNumResults()'),
-      GetTotResults: fn('uint32_t __stdcall Everything_GetTotResults()'),
-      IsDBLoaded: fn('int __stdcall Everything_IsDBLoaded()'),
-      GetMajorVersion: fn('uint32_t __stdcall Everything_GetMajorVersion()'),
-      GetMinorVersion: fn('uint32_t __stdcall Everything_GetMinorVersion()'),
-      GetRevision: fn('uint32_t __stdcall Everything_GetRevision()'),
-      GetBuildNumber: fn('uint32_t __stdcall Everything_GetBuildNumber()'),
-      GetResultFullPathName: fn(
-        'uint32_t __stdcall Everything_GetResultFullPathNameW(uint32_t index, _Out_ uint16_t *buffer, uint32_t buffer_size)'
-      ),
-      IsFolderResult: fn('int __stdcall Everything_IsFolderResult(uint32_t index)'),
-      GetResultSize: fn('int __stdcall Everything_GetResultSize(uint32_t index, _Out_ int64_t *size)'),
-      GetResultDateModified: fn('int __stdcall Everything_GetResultDateModified(uint32_t index, _Out_ int64_t *time)')
+  const koffi = require(koffiPath);
+  const lib = koffi.load(dllPath);
+  const fn = (signature) => lib.func(signature);
+  return {
+    SetSearch: fn('void __stdcall Everything_SetSearchW(const char16_t *text)'),
+    SetMax: fn('void __stdcall Everything_SetMax(uint32_t max_results)'),
+    SetOffset: fn('void __stdcall Everything_SetOffset(uint32_t offset)'),
+    SetSort: fn('void __stdcall Everything_SetSort(uint32_t sort)'),
+    SetRequestFlags: fn('void __stdcall Everything_SetRequestFlags(uint32_t flags)'),
+    Query: fn('int __stdcall Everything_QueryW(int wait)'),
+    GetLastError: fn('uint32_t __stdcall Everything_GetLastError()'),
+    GetNumResults: fn('uint32_t __stdcall Everything_GetNumResults()'),
+    GetTotResults: fn('uint32_t __stdcall Everything_GetTotResults()'),
+    GetResultListSort: fn('uint32_t __stdcall Everything_GetResultListSort()'),
+    IsDBLoaded: fn('int __stdcall Everything_IsDBLoaded()'),
+    GetMajorVersion: fn('uint32_t __stdcall Everything_GetMajorVersion()'),
+    GetMinorVersion: fn('uint32_t __stdcall Everything_GetMinorVersion()'),
+    GetRevision: fn('uint32_t __stdcall Everything_GetRevision()'),
+    GetBuildNumber: fn('uint32_t __stdcall Everything_GetBuildNumber()'),
+    GetResultFullPathName: fn(
+      'uint32_t __stdcall Everything_GetResultFullPathNameW(uint32_t index, _Out_ uint16_t *buffer, uint32_t buffer_size)'
+    ),
+    IsFolderResult: fn('int __stdcall Everything_IsFolderResult(uint32_t index)'),
+    GetResultSize: fn('int __stdcall Everything_GetResultSize(uint32_t index, _Out_ int64_t *size)'),
+    GetResultDateModified: fn('int __stdcall Everything_GetResultDateModified(uint32_t index, _Out_ int64_t *time)')
+  };
+}
+
+function readRow(api, index, buffer) {
+  const length = api.GetResultFullPathName(index, buffer, buffer.length);
+  if (!length || length >= buffer.length - 1) {
+    throw new Error('Could not read the complete path at result ' + index + '.');
+  }
+  const path = Buffer.from(buffer.buffer, 0, length * 2).toString('utf16le');
+  const name = path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1) || path;
+  const folder = api.IsFolderResult(index) !== 0;
+  const row = { path, name, folder };
+  const out = [0];
+  if (api.GetResultDateModified(index, out) && out[0] > 0) {
+    const ms = Number((BigInt(out[0]) - FILETIME_UNIX_EPOCH_DIFF) / TICKS_PER_MS);
+    row.modified = new Date(ms).toISOString();
+  }
+  if (!folder && api.GetResultSize(index, out)) {
+    const size = Number(out[0]);
+    if (size >= 0 && Number.isSafeInteger(size)) row.size = size;
+  }
+  return row;
+}
+
+function execute(api, message) {
+  const status = message.type === 'status';
+  api.SetSearch(status ? '' : message.query);
+  api.SetRequestFlags(status ? 1 : REQUEST_FLAGS);
+  api.SetSort(status ? 1 : message.sort);
+  api.SetOffset(status ? 0 : message.offset);
+  api.SetMax(status ? 0 : message.max);
+  if (!api.Query(1)) {
+    const lastError = api.GetLastError();
+    return {
+      ok: false, lastError, errorCode: lastError === 2 ? 'IPC' : 'SDK',
+      error: ERROR_TEXT[lastError] ?? 'Everything SDK error ' + lastError
     };
-    return sdk;
-  } catch (error) {
-    initError = error instanceof Error ? error : new Error(String(error));
-    throw initError;
-  }
-}
-
-function decodeUtf16(buffer) {
-  let end = 0;
-  while (end < buffer.length && buffer[end] !== 0) end += 1;
-  return Buffer.from(buffer.buffer, buffer.byteOffset, end * 2).toString('utf16le');
-}
-
-function baseName(fullPath) {
-  const slash = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'));
-  return slash >= 0 ? fullPath.slice(slash + 1) : fullPath;
-}
-
-function toNumber(value) {
-  if (typeof value === 'bigint') return Number(value);
-  return Number(value);
-}
-
-function fileTimeToIso(value) {
-  try {
-    const ticks = typeof value === 'bigint' ? value : BigInt(Math.trunc(Number(value)));
-    if (ticks === 0n) return undefined;
-    const milliseconds = Number((ticks - FILETIME_UNIX_EPOCH_DIFF) / TICKS_PER_MS);
-    if (!Number.isFinite(milliseconds)) return undefined;
-    const date = new Date(milliseconds);
-    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-  } catch {
-    return undefined;
-  }
-}
-
-function readClientInfo(api) {
-  const major = api.GetMajorVersion() >>> 0;
-  const minor = api.GetMinorVersion() >>> 0;
-  const revision = api.GetRevision() >>> 0;
-  const build = api.GetBuildNumber() >>> 0;
-  const hasVersion = major + minor + revision + build > 0;
-  return {
-    clientVersion: hasVersion ? `${major}.${minor}.${revision}.${build}` : undefined,
-    databaseLoaded: api.IsDBLoaded() !== 0
-  };
-}
-
-function failure(lastError, extra) {
-  const code = lastError >>> 0;
-  return {
-    ok: false,
-    errorCode: code === 2 ? 'IPC' : 'SDK',
-    lastError: code,
-    error: ERROR_TEXT[code] ?? `Everything SDK error ${code}`,
-    ...extra
-  };
-}
-
-function runQuery(message) {
-  const api = loadSdk();
-  api.SetSearch(typeof message.query === 'string' ? message.query : '');
-  api.SetMatchPath(message.matchPath ? 1 : 0);
-  api.SetMatchCase(message.matchCase ? 1 : 0);
-  api.SetRequestFlags(REQUEST_FLAGS);
-  api.SetSort(Number.isInteger(message.sort) ? message.sort : 0);
-  api.SetOffset(0);
-  api.SetMax(Number.isInteger(message.max) && message.max > 0 ? message.max : 50);
-
-  const queried = api.Query(1) !== 0;
-  const lastError = api.GetLastError() >>> 0;
-  if (!queried) return failure(lastError);
-
-  const info = readClientInfo(api);
-  const returned = api.GetNumResults() >>> 0;
-  const total = api.GetTotResults() >>> 0;
-  const pathBuffer = new Uint16Array(32768);
-  const results = [];
-
-  for (let index = 0; index < returned; index += 1) {
-    api.GetResultFullPathName(index, pathBuffer, pathBuffer.length);
-    const fullPath = decodeUtf16(pathBuffer);
-    if (fullPath === '') continue;
-    const folder = api.IsFolderResult(index) !== 0;
-    const entry = { path: fullPath, name: baseName(fullPath), folder };
-    const dateOut = [0];
-    if (api.GetResultDateModified(index, dateOut)) {
-      const modified = fileTimeToIso(dateOut[0]);
-      if (modified !== undefined) entry.modified = modified;
-    }
-    if (!folder) {
-      const sizeOut = [0];
-      if (api.GetResultSize(index, sizeOut)) entry.size = toNumber(sizeOut[0]);
-    }
-    results.push(entry);
   }
 
-  return {
-    ok: true,
-    lastError: 0,
-    clientVersion: info.clientVersion,
-    databaseLoaded: info.databaseLoaded,
-    total,
-    returned,
-    results
-  };
+  const total = api.GetTotResults();
+  if (status) {
+    const version = [api.GetMajorVersion(), api.GetMinorVersion(), api.GetRevision(), api.GetBuildNumber()];
+    return {
+      ok: true,
+      clientVersion: version.some(Boolean) ? version.join('.') : undefined,
+      databaseLoaded: Boolean(api.IsDBLoaded()),
+      indexedItems: total
+    };
+  }
+
+  if (total === 0 && !api.IsDBLoaded()) {
+    return { ok: false, errorCode: 'INDEX_LOADING', error: 'Everything index is still loading.' };
+  }
+  const count = api.GetNumResults();
+  if (count > message.max) throw new Error('Everything exceeded the requested result limit.');
+  const buffer = new Uint16Array(32769);
+  const results = Array.from({ length: count }, (_, index) => readRow(api, index, buffer));
+  return { ok: true, total, sort: api.GetResultListSort(), results };
 }
 
-function runStatus() {
-  const started = Date.now();
-  const api = loadSdk();
+let api;
+process.on('message', message => {
   let reply;
   try {
-    reply = runQuery({ query: '', max: 1, sort: 0 });
+    api ??= loadSdk();
+    reply = execute(api, message);
   } catch (error) {
-    return {
+    reply = {
       ok: false,
-      errorCode: 'SDK_CALL_FAILED',
-      error: error instanceof Error ? error.message : String(error)
+      errorCode: api ? 'SDK_CALL_FAILED' : 'SDK_LOAD_FAILED',
+      error: (api ? 'Everything SDK call failed: ' : 'Everything SDK DLL failed to load: ') + error.message
     };
   }
-  return {
-    ...reply,
-    indexedItems: reply.ok ? reply.total : undefined,
-    elapsedMs: Date.now() - started,
-    dllPath: workerData.dllPath,
-    koffiVersion: sdk.koffi.version,
-    runtime: { node: process.versions.node, electron: process.versions.electron ?? null, arch: process.arch }
-  };
-}
-
-parentPort.on('message', (message) => {
-  if (message === null || typeof message !== 'object' || typeof message.id !== 'number') return;
-  let payload;
+  if (!process.connected) process.exit(0);
   try {
-    if (message.type === 'query') {
-      payload = runQuery(message);
-    } else if (message.type === 'status') {
-      payload = runStatus();
-    } else {
-      payload = { ok: false, errorCode: 'BAD_REQUEST', error: `unknown request type ${String(message.type)}` };
-    }
-  } catch (error) {
-    const messageText = error instanceof Error ? error.message : String(error);
-    payload = {
-      ok: false,
-      errorCode: initError !== null ? 'SDK_LOAD_FAILED' : 'SDK_CALL_FAILED',
-      error: initError !== null ? `Everything SDK DLL failed to load: ${messageText}` : messageText
-    };
+    process.send({ id: message.id, ...reply }, error => {
+      if (error) process.exit(0);
+    });
+  } catch {
+    process.exit(0);
   }
-  parentPort.postMessage({ id: message.id, ...payload });
 });

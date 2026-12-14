@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.0 (2026-12-14)
+
+- **隔离 SDK 工作进程与超时自愈**：将 `sdk-worker.cjs` 从 `worker_threads` 迁移为独立隔离的 `child_process.fork` 子进程（`ELECTRON_RUN_AS_NODE=1`），并在 `lib/bridge.js` 中对超时请求直接 `SIGKILL` 终止卡住的原生工作进程、设置 `retireTimeoutMs` 回收上限、释放引用时立即驱逐旧桥接。彻底解决慢查询超时后因 `Everything64.dll` 进程级临界区锁死与 `worker.terminate()` 无法打断阻塞调用导致的桥接永久卡死问题，同时中止 Everything 侧的失控扫描，后续查询毫秒级自动恢复。
+- **分页、排序与查询诊断**：`everything_search` 新增 `offset` 和 `nextOffset` 深分页支持，区分无匹配、已达末页与索引加载中，上报 SDK 实际使用的 `actualSort` / `actualDescending`，并修正 `recent` 排序语义；支持宿主 `AbortSignal` 取消、串行派发请求与并发自动启动合并。
+- **Web / Desktop 工具卡片升级**：搜索卡片支持对当前快照实时筛选、每页 8 项翻页、点击目录展开完整路径、点击文件在侧栏打开及一键复制路径；状态卡精简展示索引状态、条目数与按错误码区分的排查提示，兼容历史会话；两张卡片接入 DSH 官方 `InspectButton` 与 `inspect` 回调（展开后悬停或键盘聚焦显示「查看 / Inspect」，兼容缺少该组件的旧宿主），新增[接入指南](docs/inspect-button.md)。
+- **插件页实时开关**：插件详情页支持即时切换 `autoStart`（默认关闭，保留已有配置）。
+- **兼容性、文档与测试**：`engines.dsh` 支持 `>=0.1.7-rc.1 <0.3.0-0 || 0.3.0-rc.1`；重写中英文 README 并新增首图 `assets/hero.png`；补充调度、超时强杀恢复、卡片交互回归测试以及 Windows 实机 SDK 验证脚本 `scripts/verify-sdk.mjs`。
+
 ## v1.1.1 (2026-11-28)
 
 - 将 `engines.dsh` 下限降至 `0.1.7-rc.1`。实测 npm Web 与 Windows Desktop 宿主均可执行

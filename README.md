@@ -1,305 +1,212 @@
 <p align="center">
-  <img src="icon.svg" width="96" height="96" alt="dsh-plugin-everything icon" />
+  <img src="assets/hero.png" alt="dsh-plugin-everything" width="100%" />
 </p>
-
-<h1 align="center">dsh-plugin-everything</h1>
 
 <p align="center">
   <a href="https://github.com/topics/dsh-plugin"><img alt="DSH Plugin" src="https://img.shields.io/badge/DSH%20Plugin-dsh--plugin-4D6BFE?style=flat-square"></a>
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-compatible-4D6BFE?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
-  <a href="https://github.com/keyblues/dsh-plugin-everything/releases"><img alt="Release" src="https://img.shields.io/github/v/release/keyblues/dsh-plugin-everything?style=flat-square"></a>
   <a href="https://www.npmjs.com/package/dsh-plugin-everything"><img alt="npm" src="https://img.shields.io/npm/v/dsh-plugin-everything?style=flat-square"></a>
+  <a href="https://github.com/keyblues/dsh-plugin-everything/releases"><img alt="Release" src="https://img.shields.io/github/v/release/keyblues/dsh-plugin-everything?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 </p>
 
 <p align="center">
-  给 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 智能体加上「全盘毫秒级找文件」的能力：通过官方
-  <a href="https://www.voidtools.com/">voidtools Everything</a> SDK 在进程内直接查询本机 NTFS 索引，
-  不启动 <code>es.exe</code>，不监听 HTTP 端口。
-  <br />
-  English: <a href="README.en.md">README.en.md</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
 </p>
 
-> **DSH 插件标识**：本仓库是一个 DeepSeek Harness 插件（bundle），仓库 topic 为
-> [`dsh-plugin`](https://github.com/topics/dsh-plugin)，`package.json` 中声明了
-> `dsh.bundle.patch` 与 `dsh-plugin` 关键词，并通过 `engines.dsh` 显式声明支持的
-> DSH 版本范围，可被 DSH 社区插件目录按 topic 检索收录。
+<p align="center">
+  让 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 智能体直接调用官方 <a href="https://www.voidtools.com/">voidtools Everything</a> SDK 毫秒级检索全盘文件索引。<br />
+  不依赖 <code>es.exe</code>、不监听 HTTP 端口，提供深分页、对话内交互卡片与超时隔离自愈。
+</p>
 
-## 它解决什么问题
+---
 
-Harness 里的 Agent 默认只能在工作区里逐个目录找文件，跨盘、找某个安装目录、找历史
-下载时很慢。本插件把 Everything 的索引能力暴露成模型工具：一次查询就能拿到全盘
-匹配的完整路径、大小和修改时间，查询耗时在毫秒级——查询直接在进程内走官方 SDK，
-不经过子进程或 HTTP 转发。
+## 核心亮点
 
-## 前置条件
+- **毫秒级全盘检索**：通过官方 `Everything64.dll` 与内置 `koffi` 直连本机 NTFS 索引，单次返回完整路径、文件大小与修改时间，告别慢速逐目录遍历。
+- **深分页与 6 种排序**：支持 `offset` / `nextOffset` 连续翻页（单次最多 500 条），支持按文件名、路径、大小、创建时间、修改时间与最近变更排序，并真实反馈 SDK 实际排序。
+- **对话内交互式卡片**：搜索结果与运行状态均以原生主题卡片呈现，支持快照内实时过滤、8 条分页、展开完整路径、点击打开侧栏预览、一键复制及 DSH 官方「查看」定位。
+- **一键开关自动启动**：可在插件详情页实时切换「自动启动 Everything」（默认关闭），并发请求自动合并探测，无需手改配置文件。
+- **隔离进程，超时自愈**：SDK 运行在独立隔离的常驻工作进程中；遇到慢查询超时会立即强杀工作进程并中止失控扫描，下一条请求自动拉起新进程恢复，绝不拖死宿主。
+- **开箱即用**：内置 SDK DLL 与 Windows x64 预编译 `koffi`，无需本地编译环境。
 
-- **Windows x64** 上运行 DeepSeek Harness。
-- 本机已安装 [voidtools Everything](https://www.voidtools.com/) **并保持运行**（1.4 或更新；
-  实测 1.4.1.1032）。索引保存在 Everything 进程内，插件通过 Everything SDK 的 IPC
-  读取结果，因此没有安装或没有运行 Everything 时无法工作。
-- **不需要**安装 Everything Service，**不需要**开启 HTTP/ETP 服务器，也**不需要** `es.exe`
-  （Everything 命令行工具）——插件自带官方 SDK DLL。
-- Everything 未运行时，工具会返回明确提示；可在配置里打开 `autoStart` 让插件自动拉起它。
+---
 
-## 安装
+## 快速开始
 
-**最简：DSH 桌面端 → 插件 → 查看安装任务，在输入框里填 `dsh-plugin-everything` 即可。**
-安装器会从 npm registry 拉取最新版（当前 `1.1.1`），装完 `everything_search` /
-`everything_status` 立即出现，无需重启 Harness。
+### 前置条件
 
-### 方式一：npm 包（推荐）
+- **Windows x64** 系统上运行的 DeepSeek Harness（Web 或 Desktop）。
+- 本机已安装 [voidtools Everything](https://www.voidtools.com/) 并保持运行（推荐 1.4.1+，实测 `1.4.1.1032`）。
+- **无需**开启 Everything Service、HTTP/ETP 服务器，也**无需** `es.exe`。
 
-DSH 桌面端：插件 → 查看安装任务 → 输入 `dsh-plugin-everything`
-（指定版本写 `dsh-plugin-everything@1.1.1`）。
+### 安装方式
 
-DSH Desktop 自 `0.2.0-rc.2` 起提供 `dsh` 命令。先初始化 desktop profile 并完全退出 Desktop，再安装插件。
+**推荐（Desktop 图形界面）**：打开 **DSH 桌面端 → 插件 → 安装任务**，输入 `dsh-plugin-everything` 即可从 npm 安装并立即生效，无需重启宿主。
+
+**CLI 安装**：使用 `dsh` 命令装入指定 profile（操作 `desktop` 前请先完全退出 Desktop）：
 
 ```powershell
+# 装入桌面端 profile
 dsh plugin --profile desktop add dsh-plugin-everything
-```
 
-使用 npm 安装的 DSH 时，可将插件装入 Web profile 并启动。
-
-```powershell
+# 或装入 Web profile 并启动
 dsh plugin --profile web add dsh-plugin-everything
 dsh web
 ```
 
-更新到最新版：重复执行一次上述 `add`。固定版本用 `dsh-plugin-everything@<version>`。
+更新至最新版只需重新执行一次 `add`；固定版本可写 `dsh-plugin-everything@1.2.0`。
 
-> - npm 包页：<https://www.npmjs.com/package/dsh-plugin-everything>
-> - 查看最新版本：`npm view dsh-plugin-everything version`
+<details>
+<summary>其他安装方式、安装器输入对照与卸载方法</summary>
 
-### 方式二：GitHub Release / 本地 `.tgz`（离线、固定版本）
+#### 桌面端安装器支持的输入格式
 
-1. 从 [Releases](https://github.com/keyblues/dsh-plugin-everything/releases) 下载
-   `dsh-plugin-everything-1.1.1.tgz`；
-2. 在桌面端安装框直接填该文件的绝对路径
-   （如 `C:\Downloads\dsh-plugin-everything-1.1.1.tgz`），或让 Agent 执行
-   `plugin_manager install_bundle target=<tgz 路径>`。
-
-适合 npm 不可用、需要固定版本或离线安装的场景。
-
-### 方式三：本地源码目录（开发 / 调试）
-
-```powershell
-git clone https://github.com/keyblues/dsh-plugin-everything.git
-```
-
-在桌面端安装框填目录绝对路径，或让 Agent 执行
-`plugin_manager install_bundle target=<目录路径>`。
-修改代码后重新安装一次即可生效。
-
-### 桌面端安装器支持的输入
-
-| 输入 | 说明 |
+| 输入内容 | 说明 |
 | --- | --- |
 | `dsh-plugin-everything` | **npm 包名（推荐）**：从 npm registry 安装最新版 |
-| `dsh-plugin-everything@1.1.1` | npm 包名 + 指定版本 |
-| `C:\Downloads\dsh-plugin-everything-1.1.1.tgz` | 本地 Release 包 / `.tgz` 路径 |
-| `C:\path\to\everything-plugin` | 本地目录（clone 的源码目录） |
-| `https://github.com/keyblues/dsh-plugin-everything` | GitHub 仓库地址；安装时 pnpm 仍需直连 github.com，网络受限时会 `ECONNRESET`，可点界面上的「改用国内镜像」，或改用包名 / 本地路径 |
+| `dsh-plugin-everything@1.2.0` | npm 包名 + 指定版本 |
+| `C:\Downloads\dsh-plugin-everything-1.2.0.tgz` | 本地 Release 包 / `.tgz` 绝对路径（离线、固定版本） |
+| `C:\path\to\dsh-plugin-everything` | 本地源码目录（开发调试，改完代码重装即生效） |
+| `https://github.com/keyblues/dsh-plugin-everything` | GitHub 仓库地址（受限网络若报 `ECONNRESET` 可点界面「改用国内镜像」） |
 
-安装位置为 `~/.dsh/profiles/desktop`，装完立即生效（工具直接出现，无需重启）。
+#### 通过 Agent 工具安装 / 卸载
 
-### 卸载
+- **安装本地包或目录**：让智能体调用 `plugin_manager install_bundle target=<.tgz 或目录绝对路径>`。
+- **卸载插件**：在 **Settings → Plugins** 中停用/移除，或让智能体调用 `plugin_manager remove_bundle target=dsh-plugin-everything`。
 
-让 Agent 执行 `plugin_manager remove_bundle target=dsh-plugin-everything`，
-或在 Settings → Plugins 中停用/移除。
+</details>
 
-## 提供的工具
+### 试试这样向 Agent 提问
 
-| 工具 | 作用 |
-| --- | --- |
-| `everything_search` | 用 Everything 语法搜索全盘文件/文件夹，返回路径、大小、修改时间、命中总数 |
-| `everything_status` | 检查 Everything 是否可达、客户端版本、索引条目数、SDK DLL 路径 |
+> - “帮我查一下本机 Everything 状态，看看索引了多少文件。”
+> - “找一下最近修改的 10 份 PDF 文档，然后继续给我看下一批。”
+> - “全盘搜索 `node_modules` 以外名为 `config.yml` 且今天改过的文件。”
 
-`everything_search` 参数：
+---
 
-| 参数 | 类型 | 说明 |
-| --- | --- | --- |
-| `query` | string（必填） | Everything 搜索表达式 |
-| `max` | integer | 返回条数 1–500，默认取插件配置 `maxResults`（50） |
-| `sort` | enum | `name`（默认）/ `path` / `size` / `date-created` / `date-modified` / `recent` |
-| `descending` | boolean | 是否倒序，默认 `false` |
+## 工具与查询语法
 
-Everything 语法示例：
+插件向模型注册两个工具：`everything_search`（检索索引）和 `everything_status`（检查客户端可用性、版本、索引加载状态、总条目数与 DLL 路径）。
 
-```
+### `everything_search` 参数
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `query` | `string` | 是 | Everything 搜索表达式；传入 `""` 匹配全部索引条目（禁止含 NUL 字符） |
+| `max` | `integer` | 否 | 单次返回条数（1–500），默认读取插件配置 `maxResults`（`50`） |
+| `offset` | `integer` | 否 | 跳过的匹配数（0–2147483647），默认 `0` |
+| `sort` | `enum` | 否 | `name`（默认）/ `path` / `size` / `date-created` / `date-modified` / `recent` |
+| `descending` | `boolean` | 否 | 是否倒序排列，默认 `false` |
+
+> **分批翻页**：当返回 `truncated: true` 时，把响应里的 `nextOffset` 原样作为下一次请求的 `offset`（保持 `query`、`sort`、`descending` 不变）即可续查。`recent` 对应 Everything 的最近变更排序，按文件修改时间排序请使用 `date-modified`；若 SDK 实际采用了不同排序，结果会附带 `actualSort` 和 `actualDescending`。
+
+### 常用查询速查
+
+```text
 notepad.exe                          # 文件名包含 notepad.exe
-report 2024 ext:pdf                  # 2024 + PDF
-file:*.md path:"C:\work"             # 指定目录下的 markdown
-folder:node_modules                  # 文件夹名
-C:\Windows\ notepad                  # 以反斜杠结尾 = 限定在此目录内
-size:>10mb dm:today                  # 大于 10MB 且今天修改
-中文文件                              # 中文/Unicode 文件名
+report 2024 ext:pdf                  # 2024 且为 PDF（空格 = AND）
+file:*.md path:"C:\work"             # 限定目录下的 Markdown 文件
+folder:node_modules                  # 仅匹配文件夹
+C:\Windows\ notepad                  # 以反斜杠结尾 = 限定在该路径下
+size:>10mb dm:today                  # 大于 10 MB 且今天修改
+ext:log !$Recycle.Bin !WinSxS        # 排除回收站与系统 WinSxS 目录
+中文文档                              # 原生支持中文及 Unicode 路径
 ```
 
-> 完整语法见 [Everything 搜索语法](https://www.voidtools.com/support/everything/searching/)。
+> 完整语法请参阅 [Everything 官方搜索语法](https://www.voidtools.com/support/everything/searching/)。  
+> **性能提示**：`content:` 等非索引属性在未开启内容索引时会触发逐文件磁盘读取，全盘扫描极易超出 `queryTimeoutMs`；务必先用 `path:`、`ext:`、`dm:` 等索引条件缩小范围后再使用。
 
-## 工具卡片（Web 界面）
+---
 
-插件带一个 Client 半 `client.js`，向 Web 界面的 `tool.call.toolview` 槽位注册了两张卡片，
-所以 `everything_search` / `everything_status` 在对话里不再是通用工具行，而是有专门的卡片样式：
+## 对话卡片与配置
 
-| 卡片 | 收起状态（一行） | 展开状态 |
-| --- | --- | --- |
-| **Everything 搜索** | 搜索图标 + 标题 + 搜索词 + `返回/命中` 计数 | 统计行（命中总数 / 显示条数 / 排序 / 截断）与最多 8 行命中（文件/文件夹图标、文件名、所在目录、大小与修改时间，点击文件名在侧边栏打开）；超出 8 行用一行说明折起，完整结果仍在模型侧结果文本里 |
-| **Everything 状态** | 状态词 + 索引条目数 | 左对齐的 `状态/版本/索引条目/索引状态/平台/SDK DLL` 行；不可用时附错误原文与 `autoStart` 提示 |
+### 交互式工具卡片
 
-- **数据来源**：Host 侧 `output.presentationMeta` 投影（随结果持久化的结构化元数据），
-  卡片不解析模型可见的结果文本，因此含 `(`、`,` 的路径不会被误读。投影最多携带 100 行
-  结果以避免会话日志膨胀；模型看到的完整结果文本不变。
-- **主题**：只用 DSH 的 `--dsw-alias-*` 主题 token，浅色/深色自动适配；行高、字号跟随
-  界面的正文字号设置。
-- **文案**：中英双语，随界面语言切换（Client locale 字典）。
-- **兜底**：卡片组件包在崩溃边界里，渲染出错时退化成一行纯文本，不会留下空白行。
-- **生效方式**：Host 工具改动刷新后即生效；新增/更新 Client 半后需要重启一次 Harness
-  （或刷新 Web 界面）让浏览器加载新的客户端 bundle。
+- **搜索卡片**：收起时展示查询词与 `返回数/总命中数`；展开后每页展示 8 项（最多保存前 100 项快照用于界面浏览，模型仍能拿到最多 500 条完整数据）。支持路径片段即时过滤（`Esc` 清空）、翻页、点击目录展开完整路径、点击文件名在 DSH 侧栏打开，以及一键复制路径；回看历史会话不会重新查询磁盘。
+- **状态卡片**：收起时展示就绪状态与总条目数；展开后展示版本号、自动启动偏好与连接详情（平台、SDK DLL 路径），并在出错时针对 `IPC`、`TIMEOUT`、`START_FAILED`、`SDK_LOAD_FAILED`、`INDEX_LOADING` 等错误码提供明确排查建议。
+- **官方「查看」定位**：两张卡片均已接入 DSH 原生 `InspectButton`（展开后悬停或 Tab 聚焦显示「查看」，点击直达对应调用详情；旧版宿主自动回退为兼容按钮），接入细节见 [docs/inspect-button.md](docs/inspect-button.md)。
 
-## 配置
+### 插件配置
 
-安装后可在 profile 的 `cordis.patch.yml`（用户 patch 层）覆盖本插件行：
+可在 **插件 → Everything 文件搜索 → 自动启动 Everything** 直接切换 `autoStart`（即时生效，默认关闭）。如需自定义默认返回条数、超时或路径，可在 profile 的 `cordis.patch.yml` 中覆盖对应插件配置：
 
 ```yaml
 - id: everything
   config:
-    maxResults: 50          # 默认返回条数（1-500）
-    queryTimeoutMs: 10000   # 单次查询超时；超时会终止 SDK worker，下次查询自动重建
-    autoStart: false        # Everything 未运行时是否自动启动
+    maxResults: 50          # 默认返回条数，范围 1–500
+    queryTimeoutMs: 10000   # 单次 SDK 请求超时，范围 500–120000 毫秒
+    autoStart: false        # IPC 不可用时是否自动拉起 Everything
     everythingPath: 'C:\Program Files\Everything\Everything.exe'
-    sdkPath: ''             # 留空使用插件自带的 native/Everything64.dll
+    sdkPath: ''             # 留空则使用插件自带的 native/Everything64.dll
 ```
 
-`autoStart: true` 时，搜索遇到 IPC 不可用（Everything 未运行）会启动
-`everythingPath`，等待约 2.5 秒后重试一次（仅当该 exe 存在）。
+当 `autoStart: true` 且检测到 IPC 不可用时，插件会合并并发调用、仅拉起一次客户端并按递增间隔探测就绪状态（总等待上限约 2.5 秒），就绪后自动重试原请求一次。
 
-## 实现架构
+---
 
-```
-Agent tool call
-   │
-   ▼
-index.js  ── worker_threads ──▶  sdk-worker.cjs
-（工具注册/配置/超时）            │  koffi (N-API FFI)
-                                 ▼
-                          native/Everything64.dll  (官方 Everything SDK)
-                                 │  WM_COPYDATA IPC
-                                 ▼
-                          Everything.exe 的 NTFS 索引
+## 架构与稳定性
+
+```text
+index.js            向 DSH 注册 everything_search / everything_status 与配置 Schema
+lib/search.js       参数校验、边界约束、排序映射与分页封装
+lib/service.js      autoStart 生命周期、并发启动去重与错误码诊断
+lib/bridge.js       SdkBridge 串行调度、宿主 AbortSignal 取消、隔离工作进程管理
+sdk-worker.cjs      独立隔离的子进程入口，通过 koffi 调用 native/Everything64.dll
+lib/presentation.js 生成模型文本响应与前端持久化的 presentationMeta 快照
+client.js           注册 Web/Desktop 卡片视图、交互状态与插件配置开关
 ```
 
-- **SDK**：使用官方 Everything SDK 的 `Everything64.dll`（原样取自
-  [Everything-SDK.zip](https://www.voidtools.com/Everything-SDK.zip)），调用
-  `Everything_SetSearchW` / `Everything_QueryW` / `Everything_GetResult*` 等导出函数，
-  结构化拿到路径、大小与 FILETIME，不做文本解析。
-- **FFI**：通过 koffi 3.3.4 的 Windows x64 预编译模块，从 Node.js 或 Electron 宿主
-  经 Node-API 调用 SDK DLL。
-- **无子进程、无端口**：查询路径是 worker → koffi → `Everything64.dll` → Everything IPC，
-  不生成 `es.exe` 子进程，也不监听本地 HTTP 端口。
-- **Worker 隔离**：SDK 的 `Everything_QueryW(true)` 内部会无限等待 Everything 的 IPC
-  回复；查询放在 worker 线程并设超时，避免卡死 Harness 的 Host 事件循环。超时后终止
-  worker，下一次查询自动重建。
-- 插件为自包含 bundle：koffi 与 SDK DLL 都随包分发，**安装时不需要联网、不需要编译**。
+- **串行调度与独立进程隔离**：`Everything64.dll` 内部维护进程级全局搜索状态与临界区锁。`SdkBridge` 将所有请求按顺序派发至常驻的隔离工作进程 `sdk-worker.cjs`（在 DSH Electron 宿主中通过 `ELECTRON_RUN_AS_NODE=1` 无头运行），兼顾毫秒级复用与进程边界安全；空闲时自动 `unref`，宿主退出时清理子进程。
+- **超时不卡死自愈**：当某条重查询到达 `queryTimeoutMs` 或宿主取消时，桥接会直接以 `SIGKILL` 结束当前工作进程（既解除阻塞的 Win32 IPC 等待，也让 Everything 立即中止对应扫描）并释放等待队列；下一次调用透明启动全新的工作进程，无需重启宿主或重装插件即可毫秒级恢复。
 
-## DSH 版本支持
+---
+
+## 兼容性、验证与维护
+
+### DSH 版本兼容
 
 | 项目 | 说明 |
 | --- | --- |
-| 声明范围（`engines.dsh`） | `>=0.1.7-rc.1 <0.3.0-0` |
-| 最低完整实测 RC | **`0.1.7-rc.1`**（Windows x64，npm Web 与官方 Desktop 宿主） |
+| 声明支持范围（`engines.dsh`） | `>=0.1.7-rc.1 <0.3.0-0 || 0.3.0-rc.1` |
+| 最低端到端实测版本 | **`0.1.7-rc.1`**（Windows x64，npm Web 与 Desktop 宿主） |
 
-在 `0.1.7-rc.1` 上安装本插件后，通过 Everything SDK 实际搜索和状态查询，并在 Web 界面
-展开两张工具卡片检查结果。Desktop 测试使用官方安装包构建 `0.1.7-rc.1.20260924.1`。
-更早的 `0.1.5-rc.3` 能执行两个工具。该版本的 Web 工具卡片接口缺少 `phase`，卡片无法进入结果状态。
-
-从 `0.2.1-rc.1` 起，DSH 在安装和启动时校验 `engines.dsh`。更早版本使用旧的兼容性规则。
-
-- **安装时**：本地路径 / registry 包在 pnpm 运行前检查，不满足直接以 `incompatible-version`
-  拒绝；tarball / git spec 在安装后判定并回滚。
-- **启动时**：不兼容的 bundle 会被跳过（`skippedBundles`）、不兼容的插件行会被禁用，
-  插件模块不会被 import。
-
-确实需要冒险运行时，用**精确版本豁免**（不会放宽声明的范围）：
+自 DSH `0.2.1-rc.1` 起会在安装与启动时校验 `engines.dsh`。若需在未声明版本上强行试运行，可显式授予精确版本豁免：
 
 ```powershell
-dsh plugin --profile desktop allow-version dsh-plugin-everything@1.1.1 --dsh-version <运行时版本> --accept-risk
+dsh plugin --profile desktop allow-version dsh-plugin-everything@1.2.0 --dsh-version <运行时版本> --accept-risk
 ```
 
-或在插件管理器里调用 `set_version_exemption`（需用户明确接受风险）。DSH 升级后，请先确认
-本插件是否已发布兼容版本，再重启或重新安装。
-
-## 兼容性与限制
-
-- 仅 **Windows x64**；非 Windows 或 32 位环境下工具会返回明确错误。
-- 依赖本机 Everything 客户端运行；Everything 1.4.1 实测通过，1.5 alpha 未实测。
-- 搜索结果是 Everything 的索引快照，刚创建/移动的文件可能有秒级延迟。
-- 结果包括 `$Recycle.Bin`、`WinSxS` 等系统目录；需要时用 `!$Recycle.Bin` 等语法排除。
-
-## 验证记录
-
-### v1.1.0（工具卡片）
-
-- **静态检查**：`node --check client.js` 通过；`package.json` JSON 合法；`dsh.client` 声明
-  （`platform: "web"`、`immediately`、`inject: ["@deepseek-ai/dsh-client-ui-tool"]`）与
-  `exports["./client"]` 符合 DSH `dsh-client-modules` 的解析规则。
-- **冒烟测试**（`npm test`）：Host 侧校验 `presentationMeta` 投影的字段、100 行上限、
-  非法行过滤、可用/不可用/错误三类状态，并确认模型可见的结果文本未改变；Client 侧在
-  无头环境执行 bundle、检查两张卡片注册到的 key、样式表与中英字典键，并渲染收起/展开、
-  查询词、计数、截断、空结果、失败、未运行、fallback、崩溃边界等状态。
-- **运行期**：`dsh.client` 元数据在 Host 启动时按包缓存（`pkgMeta` 直到重启才重新解析），
-  因此新增 Client 半**需要重启一次 DSH Desktop** 才会加载。重启后运行
-  `node scripts/verify-live.mjs`（自动读取 `$env:DSH_WEB_URL`）可验证 V1 插件图里出现
-  `dsh-plugin-everything` 行、V2 该行的 bundle 能取到且是 `window.__ModuleLoader__` 注册。
-- **视觉验证**：自动化环境没有浏览器控制，卡片观感需在 GUI 内人工确认；卡片按第一方
-  ToolRow 的行高（`24px + 内容字号增量`）、字号（`--dsh-content-font-size-secondary`）、
-  2px 分隔点与 `--dsw-alias-*` 主题 token 对齐，浅色/深色由 token 自动切换。
-
-### v1.0.3
-
-- `install_bundle` 安装返回 `application: applied`、`enabled: true`、无 warning。
-- 真实查询：`notepad.exe`（18 命中）、中文文件名、`path:`/`file:`/`folder:`/`ext:`
-  语法、`size` 倒序、截断计数、空结果、`max` 越界钳制均通过。
-- 异常路径：SDK DLL 缺失时返回可读的 `SDK_LOAD_FAILED` 错误，Host 不崩溃。
-- 版本声明：`engines.dsh` 在 0.2.1-rc.3 上安装校验通过；构造的 `engines.dsh: ">=99.0.0"`
-  探针包被 DSH 以 `incompatible-version` 拒绝，证明声明确实生效。
-- 打包校验：`npm pack` 产物解包后，worker + DLL + koffi 可独立加载查询。
-- 显示资源：中英文 locale 标题/描述与 `icon.svg` 已导出并随包分发；GUI 内的图标渲染
-  需要人工确认（自动化环境无浏览器控制）。
-
-## 发布流程（维护者）
-
-npm 发布由 [`.github/workflows/publish.yml`](.github/workflows/publish.yml) 自动完成，已配置
-**npm Trusted Publishing**（GitHub Actions OIDC，无需长期 token）：
-
-```
-package:     dsh-plugin-everything
-workflow:    publish.yml
-repository:  keyblues/dsh-plugin-everything
-permissions: publish, stage publish
-trust id:    3aa47032-1bb5-4253-a6d6-7f92ca5b19ce
-```
-
-发版步骤：
+### 本地验证
 
 ```powershell
-# 1. 修改 package.json 的 version 与 CHANGELOG
+npm test                              # 跨平台单元测试 + Host 投影测试 + Client 卡片交互冒烟测试（无需 Everything）
+npm run test:sdk                      # Windows 实机 SDK 集成测试（状态、Unicode 路径、排序、并发与深分页）
+node scripts/verify-live.mjs <WebURL> # 验证已运行 DSH 实例中的插件图与前端资源加载
+```
+
+<details>
+<summary>维护者发版流程（npm Trusted Publishing / GitHub Actions）</summary>
+
+仓库已通过 [`.github/workflows/publish.yml`](.github/workflows/publish.yml) 配置 **npm Trusted Publishing（OIDC）**，推送 `v*` tag 即自动执行测试、`npm pack`、`npm publish --access public` 并创建/更新 GitHub Release 上传 `.tgz`：
+
+```powershell
+# 1. 更新 package.json 版本号与 CHANGELOG.md 并提交
 git commit -am "chore(release): vX.Y.Z"
 git tag vX.Y.Z
-# 2. 推送 tag 触发发布
+
+# 2. 推送提交与 tag 触发自动发布
 git push origin main --tags
 ```
 
-Actions 会自动 `npm pack` → `npm publish`（带 provenance）→ 创建/更新 GitHub Release
-并上传 `.tgz`。也可在 Actions 页面手动 **Run workflow**，发布 `package.json` 里的当前版本。
+</details>
 
-备用方式（无 OIDC 环境）：本地 `npm login` 后执行 `npm publish --access public`（需要 2FA）。
+---
 
-## 许可
+## 许可协议
 
-- 本插件代码：[MIT](LICENSE)
+- 插件源码：[MIT](LICENSE)
 - Everything SDK（`native/Everything64.dll`）：MIT，Copyright (C) 2016 David Carpenter / voidtools
-- koffi / @koromix/koffi-win32-x64：MIT，Copyright (C) Niels Martignène
-- 完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- koffi / `@koromix/koffi-win32-x64`：MIT，Copyright (C) Niels Martignène
+- 完整第三方许可与捆绑依赖说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -7,12 +7,6 @@
 // tool row. The Host tool's `output.presentationMeta` projection is the cards'
 // data source; the model-facing result text is never re-parsed here.
 //
-// The cards deliberately blend into the transcript: the collapsed row is the
-// shipped DisclosureRow shape (dim one-line text that brightens on hover, a 2px
-// dot separator, a leading glyph that swaps to a chevron) and the expanded body
-// is plain left-aligned text with no fill, border, pill or right-aligned column
-// - the same visual weight as a first-party tool's output block.
-//
 // Colours come only from the shipped --dsw-* theme tokens, so light and dark
 // themes need no separate artwork; the SVG glyphs use currentColor.
 
@@ -21,6 +15,15 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     const React = require('react');
     const h = React.createElement;
+    // The host component owns the icon, hover/focus behavior and theme.
+    // Older DSH clients may not expose this primitive.
+    let InspectButton;
+    try {
+      InspectButton = require('@deepseek-ai/dsh-client-ui-primitives/client').InspectButton;
+    } catch {
+      // The tool cards remain usable when the optional UI module is absent.
+    }
+    InspectButton ??= InspectFallback;
 
     //#region copy
     /** Locale namespace this half owns; also the `locale` of every registration. */
@@ -33,11 +36,11 @@ window.__ModuleLoader__.load({
         'state.preparing': 'Preparing…',
         'state.searching': 'Searching…',
         'state.checking': 'Checking…',
+        'state.stopped': 'Cancelled',
         'search.matches': '{total} matches',
         'search.matchOne': '1 match',
         'search.showing': 'showing {returned} of {total}',
         'search.noMatches': 'No matches',
-        'search.truncatedWord': 'truncated',
         'search.sortedBy': 'sorted by {sort} {order}',
         'search.order.ascending': 'ascending',
         'search.order.descending': 'descending',
@@ -46,12 +49,10 @@ window.__ModuleLoader__.load({
         'search.sort.size': 'size',
         'search.sort.date-created': 'created date',
         'search.sort.date-modified': 'modified date',
-        'search.sort.recent': 'recent use',
+        'search.sort.recent': 'recent change',
         'search.emptyTitle': 'No matching files or folders',
         'search.emptyHint': 'Try a broader term, a * wildcard, or drop filters such as ext:.',
         'search.folderWord': 'folder',
-        'search.showingRows': 'Showing the first {shown} of {returned} returned rows.',
-        'search.footerTruncated': 'Results were truncated. Raise max (up to 500) or narrow the query to see more.',
         'search.notRunningTitle': "Everything isn't running",
         'search.failedTitle': 'Search failed',
         'search.recordedResult': 'Recorded result',
@@ -60,7 +61,7 @@ window.__ModuleLoader__.load({
         'search.resultsAriaEmpty': 'No search results',
         'search.openAria': 'Open {name}',
         'hint.title': 'How to fix',
-        'hint.notRunning': 'Start Everything.exe, or enable auto-start in the everything plugin config:',
+        'hint.notRunning': 'Start Everything or turn on automatic startup on the plugin page.',
         'hint.searchGeneric': 'Run everything_status to check the local Everything client, then retry.',
         'status.state.available': 'Available',
         'status.state.notRunning': 'Not running',
@@ -81,7 +82,41 @@ window.__ModuleLoader__.load({
         'status.indexLoadingWord': 'index loading',
         'status.detailsAria': 'Everything status details',
         'status.hintGeneric': "Check the Everything client and the plugin's sdkPath, then retry.",
-        'inspect': 'Inspect call',
+        'search.filter': 'Filter {n} saved paths',
+        'search.filtered': '{n} in this card',
+        'search.clear': 'Clear filter',
+        'search.localEmpty': 'No saved paths match this filter.',
+        'search.prev': 'Previous',
+        'search.next': 'Next',
+        'search.range': 'Rows {start}–{end}',
+        'search.saved': 'This card saved {n} of {returned} returned paths.',
+        'search.end': 'Past the last match',
+        'search.restart': 'Try searching again from the beginning.',
+        'search.path': 'Show full path for {name}',
+        'search.copy': 'Copy path',
+        'search.copied': 'Copied',
+        'search.manual': 'Select the path below to copy it.',
+        'search.size': 'Size',
+        'search.modified': 'Modified',
+        'search.name': 'Name and location',
+        'status.details': 'Connection details',
+        'status.loading': 'Wait for indexing to finish before relying on the results.',
+        'status.hint.SDK_LOAD_FAILED': 'Check sdkPath and the bundled DLL and koffi files.',
+        'status.hint.TIMEOUT': 'Check whether Everything responds or increase queryTimeoutMs.',
+        'status.hint.PLATFORM': 'Run DSH on Windows x64.',
+        'status.hint.IPC': 'Start Everything or turn on automatic startup on the plugin page.',
+        'status.ready': 'Index ready',
+        'status.field.autoStart': 'Automatic startup',
+        'status.on': 'On',
+        'status.off': 'Off',
+        'status.field.error': 'Diagnostic',
+        'settings.title': 'Start Everything automatically',
+        'settings.help': 'If Everything is unavailable, launch it when searching or checking its status.',
+        'settings.failed': 'Could not save this change. Try again.',
+        'settings.readOnly': 'This setting is read-only in this profile.',
+        'settings.saving': 'Saving…',
+        'status.hint.START_FAILED': 'Check everythingPath or start Everything.exe manually.',
+        'inspect': 'Inspect',
       },
       zh: {
         'search.title': 'Everything 搜索',
@@ -89,11 +124,11 @@ window.__ModuleLoader__.load({
         'state.preparing': '准备中…',
         'state.searching': '搜索中…',
         'state.checking': '检查中…',
+        'state.stopped': '已取消',
         'search.matches': '{total} 项匹配',
         'search.matchOne': '1 项匹配',
         'search.showing': '显示 {returned}/{total}',
         'search.noMatches': '无匹配',
-        'search.truncatedWord': '已截断',
         'search.sortedBy': '按{sort}{order}',
         'search.order.ascending': '升序',
         'search.order.descending': '降序',
@@ -102,21 +137,19 @@ window.__ModuleLoader__.load({
         'search.sort.size': '大小',
         'search.sort.date-created': '创建时间',
         'search.sort.date-modified': '修改时间',
-        'search.sort.recent': '最近使用',
+        'search.sort.recent': '最近变更',
         'search.emptyTitle': '没有匹配的文件或文件夹',
         'search.emptyHint': '试试更宽泛的关键词、* 通配符，或去掉 ext: 之类的筛选条件。',
         'search.folderWord': '文件夹',
-        'search.showingRows': '仅显示前 {shown} 项（共返回 {returned} 项）。',
-        'search.footerTruncated': '命中结果已被截断，提高 max（最多 500）或缩小查询范围可看到更多。',
         'search.notRunningTitle': 'Everything 未运行',
         'search.failedTitle': '搜索失败',
         'search.recordedResult': '结果原文',
-        'search.resultsAria': '搜索结果：第 {returned} 项，共 {total} 项',
+        'search.resultsAria': '搜索结果：返回 {returned} 项，共 {total} 项',
         'search.resultsAriaOne': '搜索结果：1 项',
         'search.resultsAriaEmpty': '无搜索结果',
         'search.openAria': '打开 {name}',
         'hint.title': '如何修复',
-        'hint.notRunning': '启动 Everything.exe，或在本插件配置中开启 autoStart：',
+        'hint.notRunning': '请启动 Everything，或在插件详情页开启「自动启动 Everything」。',
         'hint.searchGeneric': '运行 everything_status 检查本机 Everything 客户端，然后重试。',
         'status.state.available': '可用',
         'status.state.notRunning': '未运行',
@@ -137,7 +170,41 @@ window.__ModuleLoader__.load({
         'status.indexLoadingWord': '索引加载中',
         'status.detailsAria': 'Everything 状态详情',
         'status.hintGeneric': '检查本机 Everything 客户端与插件的 sdkPath，然后重试。',
-        'inspect': '检查调用',
+        'search.filter': '筛选卡片中的 {n} 条路径',
+        'search.filtered': '卡片内符合 {n} 项',
+        'search.clear': '清除筛选',
+        'search.localEmpty': '卡片内没有符合筛选的路径。',
+        'search.prev': '上一页',
+        'search.next': '下一页',
+        'search.range': '第 {start}–{end} 项',
+        'search.saved': '本次返回 {returned} 项，卡片保存了前 {n} 项。',
+        'search.end': '已超出结果范围',
+        'search.restart': '请从头重新搜索。',
+        'search.path': '查看 {name} 的完整路径',
+        'search.copy': '复制路径',
+        'search.copied': '已复制',
+        'search.manual': '请选中下方路径手动复制。',
+        'search.size': '大小',
+        'search.modified': '修改时间',
+        'search.name': '名称与所在位置',
+        'status.details': '连接详情',
+        'status.loading': '索引加载完成前，搜索结果可能不完整。',
+        'status.hint.SDK_LOAD_FAILED': '请检查 sdkPath、内置 DLL 和 koffi 文件。',
+        'status.hint.TIMEOUT': '请检查 Everything 是否响应，或调高 queryTimeoutMs。',
+        'status.hint.PLATFORM': '请在 Windows x64 上运行 DSH。',
+        'status.hint.IPC': '请启动 Everything，或在插件详情页开启「自动启动 Everything」。',
+        'status.ready': '索引就绪',
+        'status.field.autoStart': '自动启动',
+        'status.on': '已开启',
+        'status.off': '已关闭',
+        'status.field.error': '诊断信息',
+        'settings.title': '自动启动 Everything',
+        'settings.help': '搜索或检查状态时，如果 Everything 未运行，自动启动它。',
+        'settings.failed': '设置未保存，请重试。',
+        'settings.readOnly': '当前配置不可编辑。',
+        'settings.saving': '正在保存…',
+        'status.hint.START_FAILED': '请检查 everythingPath，或手动启动 Everything.exe。',
+        'inspect': '查看',
       },
     };
     /** Result rows this half is willing to render; the Host caps metadata at the same number. */
@@ -148,8 +215,6 @@ window.__ModuleLoader__.load({
     const RECORDED_TEXT_LIMIT = 2400;
     /** Recorded failure text that means "the Everything client is not running", not a plugin bug. */
     const NOT_RUNNING_PATTERN = /not running|未运行|\bIPC\b/i;
-    /** The one line that actually turns auto-start on. */
-    const AUTOSTART_SNIPPET = '"autoStart": true';
 
     /** Best-effort locale tag for Intl formatting when no `t` seat is bound. */
     function detectLocaleTag() {
@@ -319,6 +384,7 @@ window.__ModuleLoader__.load({
         total: Number.isFinite(meta.total) ? meta.total : rows.length,
         returned: Number.isFinite(meta.returned) ? meta.returned : rows.length,
         truncated: meta.truncated === true,
+        offset: Number.isSafeInteger(meta.offset) ? meta.offset : 0,
         sort: typeof meta.sort === 'string' ? meta.sort : 'name',
         descending: meta.descending === true,
         rows
@@ -335,6 +401,8 @@ window.__ModuleLoader__.load({
       if (typeof meta.clientVersion === 'string') normalized.clientVersion = meta.clientVersion;
       if (typeof meta.databaseLoaded === 'boolean') normalized.databaseLoaded = meta.databaseLoaded;
       if (Number.isFinite(meta.indexedItems)) normalized.indexedItems = meta.indexedItems;
+      if (typeof meta.errorCode === 'string') normalized.errorCode = meta.errorCode;
+      if (typeof meta.autoStart === 'boolean') normalized.autoStart = meta.autoStart;
       if (typeof meta.error === 'string') normalized.error = meta.error;
       if (typeof meta.hint === 'string') normalized.hint = meta.hint;
       return normalized;
@@ -350,7 +418,7 @@ window.__ModuleLoader__.load({
     function rowState(props) {
       if (props.phase !== 'result') return props.phase === 'preparing' ? 'preparing' : 'running';
       const block = props.block ?? {};
-      if (block.error?.code === 'interrupted') return 'stopped';
+      if (block.error?.code === 'interrupted' || block.error?.info?.name === 'AbortError') return 'stopped';
       return block.isError === true ? 'error' : 'ok';
     }
 
@@ -361,10 +429,6 @@ window.__ModuleLoader__.load({
     //#endregion
 
     //#region styles
-    // Deliberately minimal: the row copies the shipped DisclosureRow/ToolRow
-    // (24px, dim text that brightens on hover, 2px dot, glyph-to-chevron swap)
-    // and the body is plain left-aligned text with no fill, border, pill or
-    // right-aligned column - it reads like a first-party tool's output block.
     const CSS = `
 .dpe-root{display:flex;flex-direction:column;min-width:0}
 .dpe-row{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:calc(24px + var(--dsh-content-font-delta,0px));padding:0;border:none;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;text-align:left;transition:color .1s ease}
@@ -382,24 +446,84 @@ window.__ModuleLoader__.load({
 .dpe-sep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary))}
 .dpe-summary{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(24px + var(--dsh-content-font-delta,0px));color:inherit}
 .dpe-summary[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
-.dpe-root[data-state="error"] .dpe-leading,.dpe-root[data-state="stopped"] .dpe-leading{color:var(--dsw-alias-state-error-primary)}
+.dpe-root[data-state="error"] .dpe-leading{color:var(--dsw-alias-state-error-primary)}
 .dpe-suffix{flex:0 1 auto;min-width:0;margin-left:8px;overflow:hidden;text-overflow:ellipsis;font-size:var(--dsh-content-font-size-secondary,13px);line-height:calc(24px + var(--dsh-content-font-delta,0px));color:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
-.dpe-io{box-sizing:border-box;display:flex;flex-direction:column;gap:1px;margin:4px 0 4px 4px;padding:8px 12px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,10px);background:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-layer-2));font-family:var(--dsh-font-family-code,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 2px);line-height:18px;color:var(--dsw-alias-label-secondary)}
-.dpe-body{display:flex;flex-direction:column;min-width:0}
-.dpe-line{margin:0;padding:0;white-space:pre-wrap;overflow-wrap:anywhere;color:inherit;border:none;background:none;font:inherit;text-align:left}
+.dpe-body{min-width:0;container-type:inline-size;display:flex;flex-direction:column}
+.dpe-io{--muted:var(--dsw-alias-label-tertiary);--ink:var(--dsw-alias-label-primary);--edge:var(--dsw-alias-border-l1);--soft:var(--dsw-alias-bg-layer-2);--accent:var(--dsw-alias-brand-primary);box-sizing:border-box;margin:6px 0;padding:12px 14px;border:1px solid var(--edge);border-radius:var(--dsw-radius-lg,12px);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.55;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dpe-io button,.dpe-io input{font:inherit;color:inherit}
+.dpe-io button{display:inline-flex;align-items:center;justify-content:center;background:none;border:0;border-radius:5px;cursor:pointer;padding:0;margin:0}
+.dpe-io button:disabled{color:var(--muted);cursor:default;opacity:.6}
+.dpe-io :is(button,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dpe-line{margin:0;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .dpe-line[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
-.dpe-hit{display:flex;align-items:baseline;gap:8px;min-width:0;padding:0;overflow:hidden;border:none;background:none;font:inherit;text-align:left;color:inherit;white-space:nowrap}
-.dpe-hit-icon{flex:none;display:inline-flex;align-self:center;color:inherit}
-.dpe-hit-name{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;color:var(--dsw-alias-label-primary)}
-button.dpe-hit-name{padding:0;border:none;background:none;font:inherit;cursor:pointer;text-align:left}
-button.dpe-hit-name:hover{text-decoration:underline}
-button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-1px;border-radius:2px}
-.dpe-hit-path{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit}
-.dpe-hit-meta{flex:none;color:inherit;font-variant-numeric:tabular-nums}
-.dpe-hit-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:1px}
-.dpe-inspect{align-self:flex-start;margin:2px 0 0;padding:0;border:none;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-.dpe-inspect:hover{color:var(--dsw-alias-label-secondary)}
-@media (prefers-reduced-motion: reduce){.dpe-chevron,.dpe-glyph{transition:none}}
+.dpe-toolbar,.dpe-pager,.dpe-filter,.dpe-health,.dpe-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.dpe-toolbar,.dpe-pager{justify-content:space-between}
+.dpe-toolbar strong,.dpe-health strong{font-size:1.08em;color:var(--ink);font-weight:600}
+.dpe-sort,.dpe-pager,.dpe-head,.dpe-hit-meta,.dpe-note,.dpe-details{font-size:.93em}
+.dpe-filter{gap:6px;min-width:0;background:var(--soft);border:1px solid var(--edge);border-radius:7px;padding:4px 8px;flex-wrap:nowrap}
+.dpe-filter input{min-width:0;width:15em;background:none;padding:0;border:0;outline-offset:0}
+.dpe-filter :is(input,button){line-height:1.5}
+.dpe-filter input::placeholder{color:var(--muted)}
+.dpe-filter button{width:18px}
+.dpe-hit-list{margin:0;padding:0;list-style:none}
+.dpe-hit,.dpe-head{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 6em 12em 28px;gap:4px 12px}
+.dpe-head{margin-top:10px;padding:6px 0;color:var(--muted)}
+.dpe-hit{padding:8px 0;border-top:1px solid var(--edge)}
+.dpe-hit-main{min-width:0;display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:0 7px}
+.dpe-hit-icon{display:inline-flex;justify-content:center;color:var(--accent)}
+.dpe-hit-icon svg{width:16px;height:16px}
+.dpe-hit-main :is(.dpe-hit-name,.dpe-hit-path){display:block;text-align:left;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;justify-self:start;line-height:1.5}
+.dpe-hit-main .dpe-hit-name{font-weight:500;color:var(--ink)}
+.dpe-hit-main .dpe-hit-path{grid-column:2;color:var(--muted);font-size:.92em}
+.dpe-io button:is(.dpe-hit-name,.dpe-hit-path):hover{color:var(--accent);text-decoration:underline}
+.dpe-hit-meta,.dpe-head span:not(:first-child){text-align:right}
+.dpe-io .dpe-copy{width:28px;height:28px;color:var(--muted)}
+.dpe-io .dpe-copy:hover,.dpe-controls button:enabled:hover{background:var(--soft);color:var(--accent)}
+.dpe-hit>.dpe-note{grid-column:1/-1}
+.dpe-fullpath{grid-column:1/-1;user-select:all;padding:6px 8px;border-radius:5px;background:var(--soft);font:inherit;font-family:var(--dsh-font-family-code,monospace);white-space:pre-wrap;overflow-wrap:anywhere}
+.dpe-pager{padding-top:9px;border-top:1px solid var(--edge)}
+.dpe-controls{gap:8px}
+.dpe-controls button{padding:3px 6px}
+.dpe-note{margin-top:6px;color:var(--dsw-alias-label-secondary)}
+.dpe-empty{padding:12px 0 4px}
+.dpe-health{gap:8px}
+.dpe-health .dpe-start{margin-left:auto;font-size:.93em}
+.dpe-setting{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 0;color:var(--dsw-alias-label-primary)}
+.dpe-setting strong{font-size:14px;font-weight:500}
+.dpe-setting small{display:block;font-size:13px;line-height:1.55;margin-top:4px;color:var(--dsw-alias-label-secondary)}
+.dpe-setting [role="alert"]{color:var(--dsw-alias-state-error-primary)}
+.dpe-setting .dpe-switch{box-sizing:border-box;flex:none;width:38px;height:22px;border:0;border-radius:12px;background:var(--dsw-alias-label-tertiary);padding:3px;cursor:pointer}
+.dpe-switch::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-bg-base,white)}
+.dpe-setting .dpe-switch[aria-checked="true"]{background:var(--dsw-alias-brand-primary)}
+.dpe-switch[aria-checked="true"]::before{transform:translateX(16px)}
+.dpe-switch:disabled{opacity:.55;cursor:default}
+.dpe-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:3px}
+.dpe-health::before{content:"";height:8px;width:8px;border-radius:50%;background:var(--dsw-alias-state-success-primary,var(--accent))}
+.dpe-health[data-health="down"]::before{background:var(--dsw-alias-state-error-primary)}
+.dpe-health[data-health="loading"]::before{background:var(--dsw-alias-state-warning-primary,var(--muted))}
+.dpe-details{border-top:1px solid var(--edge);padding-top:8px;margin-top:10px}
+.dpe-details summary{cursor:pointer;width:fit-content}
+.dpe-details dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;margin:8px 0 0}
+.dpe-details dt{color:var(--muted)}
+.dpe-details dd{margin:0;user-select:text}
+@container (max-width:540px){
+.dpe-hit{grid-template-columns:minmax(0,1fr) auto 28px;gap:0 6px}
+.dpe-hit-main{grid-column:1/3}
+.dpe-head{display:none}
+.dpe-hit-list{margin-top:10px}
+.dpe-hit .dpe-copy{grid-column:3;grid-row:1/3}
+.dpe-hit-meta{grid-row:2;text-align:left;font-size:.86em}
+.dpe-hit-meta:nth-child(2){padding-left:25px}
+.dpe-filter{flex:1 1 100%}
+.dpe-filter input{flex:1}
+}
+.dpe-inspect-fallback{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;margin:4px 0 2px 4px;padding:2px 8px;border:.5px solid var(--dsw-alias-border-l3,var(--dsw-alias-border-l1));border-radius:999px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:16px;cursor:pointer;transition:opacity .1s ease}
+@media (hover:hover){
+.dpe-root[data-inspect-scope]:not(:hover) .dpe-inspect-fallback:not(:focus-visible){opacity:0}
+.dpe-inspect-fallback:hover{background:var(--dsw-alias-interactive-bg-hover-solid,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}
+}
+.dpe-inspect-fallback:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.dpe-chevron,.dpe-glyph,.dpe-inspect-fallback{transition:none}}
 `;
     //#endregion
 
@@ -436,10 +560,17 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
         { d: 'M1.8 3.4h4.1l1.2 1.6h7.1v7.6H1.8z', fill: 'currentColor' }
       ]);
     const StatusGlyph = () => svg({ style: { display: 'block' } }, [{ d: 'M1.5 8h3.1l1.5-4 2.6 8 1.4-4h3.4' }]);
-    const ChevronGlyph = () => svg({ style: { display: 'block' } }, [{ d: 'm4.2 6.4 3.8 3.8 3.8-3.8' }]);
+    const ChevronGlyph = () => svg({ style: { display: 'block' } }, [{ d: 'm6 4 4 4-4 4' }]);
     //#endregion
 
     //#region shared view
+    function InspectFallback({ label, onClick }) {
+      return h('button', { type: 'button', className: 'dpe-inspect-fallback', onClick },
+        svg({ width: 12, height: 12 }, [{ d: 'M5 4.5 1.5 8 5 11.5 M11 4.5 14.5 8 11 11.5 M9.4 3.5 6.6 12.5' }]),
+        label
+      );
+    }
+
     /**
      * Disclosure shell shared by both cards: one dim text row plus plain
      * left-aligned body text. The row is a `div[role=button]` like the
@@ -473,7 +604,7 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       const hasSuffix = suffix !== undefined && suffix !== null && suffix !== '';
       return h(
         'div',
-        { className: 'dpe-root', 'data-tool': toolName, 'data-state': state },
+        { className: 'dpe-root', 'data-inspect-scope': '', 'data-tool': toolName, 'data-state': state },
         h(
           'div',
           rowProps,
@@ -502,7 +633,7 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
               },
               body
             ),
-            typeof inspect === 'function' && h('button', { type: 'button', className: 'dpe-inspect', onClick: inspect }, t('inspect'))
+            typeof inspect === 'function' && h(InspectButton, { label: t('inspect'), onClick: inspect })
           )
       );
     }
@@ -537,91 +668,122 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       return `search.sort.${known.includes(sort) ? sort : 'name'}`;
     }
 
-    /** One hit line: glyph, name, dimmed parent path, size and date - all left aligned. */
-    function SearchHit(props) {
-      const { row, openFile, localeTag, t } = props;
-      const metaParts = [];
-      if (row.folder) metaParts.push(t('search.folderWord'));
-      else if (formatBytes(row.size) !== '') metaParts.push(formatBytes(row.size));
-      const date = formatModified(row.modified, localeTag);
-      if (date !== '') metaParts.push(date);
-      const label = row.folder ? `${row.name}/` : row.name;
-      const name =
-        !row.folder && typeof openFile === 'function'
-          ? h(
-              'button',
-              {
-                type: 'button',
-                className: 'dpe-hit-name',
-                title: row.path,
-                'aria-label': t('search.openAria', { name: row.name }),
-                onClick: (event) => {
-                  event.stopPropagation();
-                  openFile(row.path);
-                }
-              },
-              label
-            )
-          : h('span', { className: 'dpe-hit-name', title: row.path }, label);
-      return h(
-        'li',
-        { className: 'dpe-hit' },
-        h('span', { className: 'dpe-hit-icon', 'aria-hidden': true }, h(row.folder ? FolderGlyph : FileGlyph)),
-        name,
-        h('span', { className: 'dpe-hit-path', title: parentPath(row.path) }, compactParentPath(parentPath(row.path))),
-        metaParts.length > 0 && h('span', { className: 'dpe-hit-meta' }, metaParts.join(' · '))
+    function SearchHit({ row, openFile, localeTag, t }) {
+      const [expanded, setExpanded] = React.useState(false);
+      const [copy, setCopy] = React.useState('copy');
+      const label = row.folder ? row.name + '/' : row.name;
+      const canOpen = !row.folder && typeof openFile === 'function';
+      const copyPath = async () => {
+        try {
+          await navigator.clipboard.writeText(row.path);
+          setCopy('copied');
+          setTimeout(() => setCopy('copy'), 1600);
+        } catch {
+          setExpanded(true);
+          setCopy('manual');
+        }
+      };
+      return h('li', { className: 'dpe-hit' },
+        h('div', { className: 'dpe-hit-main' },
+          h('span', { className: 'dpe-hit-icon', 'aria-hidden': true }, h(row.folder ? FolderGlyph : FileGlyph)),
+          h(canOpen ? 'button' : 'span', {
+            className: 'dpe-hit-name', title: row.path,
+            ...(canOpen ? {
+              type: 'button', 'aria-label': t('search.openAria', { name: row.name }),
+              onClick: () => openFile(row.path)
+            } : {})
+          }, label),
+          h('button', {
+            type: 'button', className: 'dpe-hit-path', title: row.path,
+            'aria-expanded': expanded, 'aria-label': t('search.path', { name: row.name }),
+            onClick: () => setExpanded(!expanded)
+          }, compactParentPath(parentPath(row.path)) || row.path)
+        ),
+        h('span', { className: 'dpe-hit-meta' }, row.folder ? t('search.folderWord') : formatBytes(row.size) || '—'),
+        h('time', { className: 'dpe-hit-meta', dateTime: row.modified, title: row.modified }, formatModified(row.modified, localeTag) || '—'),
+        h('button', {
+          type: 'button', className: 'dpe-copy', onClick: copyPath,
+          title: t('search.' + copy), 'aria-label': t('search.' + copy) + ' ' + row.name
+        }, svg({ width: 16, height: 16 }, copy === 'copied'
+          ? [{ d: 'M2 8l4 4 8-9' }]
+          : [{ d: 'M6 5h7.5v9H6z' }, { d: 'M3.5 11H2V2h7.5v1' }])),
+        expanded && copy === 'manual' && h('span', { className: 'dpe-note', role: 'status' }, t('search.manual')),
+        expanded && h('code', { className: 'dpe-fullpath' }, row.path)
       );
     }
 
-    /** Expanded search body: one meta line, at most CARD_ROW_DISPLAY hit lines, plain footer. */
-    function SearchBody(props) {
-      const { model, localeTag, openFile, t } = props;
-      const visible = model.rows.slice(0, CARD_ROW_DISPLAY);
-      const totals =
-        model.total === 1 ? t('search.matchOne') : t('search.matches', { total: formatCount(model.total, localeTag) });
-      const parts = [totals];
-      parts.push(
-        t('search.showing', {
-          returned: formatCount(visible.length, localeTag),
-          total: formatCount(model.returned, localeTag)
-        })
-      );
-      parts.push(
-        t('search.sortedBy', {
-          sort: t(sortLabelKey(model.sort)),
-          order: t(model.descending ? 'search.order.descending' : 'search.order.ascending')
-        })
-      );
-      if (model.truncated) parts.push(t('search.truncatedWord'));
-      const footer = [];
-      if (visible.length < model.returned) {
-        footer.push(
-          t('search.showingRows', {
-            shown: formatCount(visible.length, localeTag),
-            returned: formatCount(model.returned, localeTag)
-          })
+    // Local navigation only touches the snapshot saved with this call.
+    function SearchBody({ model, localeTag, openFile, t }) {
+      const [filter, setFilter] = React.useState('');
+      const [page, setPage] = React.useState(0);
+      const count = n => formatCount(n, localeTag);
+      const term = filter.trim().toLowerCase();
+      const matches = term ? model.rows.filter(row => row.path.toLowerCase().includes(term)) : model.rows;
+      const start = page * CARD_ROW_DISPLAY;
+      const visible = matches.slice(start, start + CARD_ROW_DISPLAY);
+      const end = start + visible.length;
+      const pages = Math.ceil(matches.length / CARD_ROW_DISPLAY);
+      const total = model.total === 1 ? t('search.matchOne') : t('search.matches', { total: count(model.total) });
+      const updateFilter = value => {
+        setFilter(value);
+        setPage(0);
+      };
+      if (!model.returned) {
+        return h('div', null,
+          h('strong', null, model.total ? total + ' · ' + t('search.end') : t('search.emptyTitle')),
+          h(Line, null, t(model.total ? 'search.restart' : 'search.emptyHint'))
         );
       }
-      if (model.truncated) footer.push(t('search.footerTruncated'));
-      return [
-        h(Line, { key: 'meta' }, parts.join(' · ')),
+      const range = () => {
+        if (term) return t('search.filtered', { n: count(matches.length) });
+        if (start || model.offset) return t('search.range', {
+          start: count(model.offset + start + 1), end: count(model.offset + end)
+        });
+        return t('search.showing', { returned: count(end), total: count(model.returned) });
+      };
+      const filterLabel = t('search.filter', { n: count(model.rows.length) });
+      return h('div', null,
+        h('div', { className: 'dpe-toolbar' },
+          h('div', null,
+            h('strong', null, total),
+            h('div', { className: 'dpe-sort' }, t('search.sortedBy', {
+              sort: t(sortLabelKey(model.sort)),
+              order: t(model.descending ? 'search.order.descending' : 'search.order.ascending')
+            }))
+          ),
+          model.rows.length > CARD_ROW_DISPLAY && h('div', { className: 'dpe-filter' },
+            h(SearchGlyph),
+            h('input', {
+              type: 'text', value: filter, placeholder: filterLabel, 'aria-label': filterLabel,
+              onChange: event => updateFilter(event.target.value),
+              onKeyDown: event => {
+                if (event.key === 'Escape' && filter) {
+                  event.stopPropagation();
+                  updateFilter('');
+                }
+              }
+            }),
+            filter && h('button', { type: 'button', 'aria-label': t('search.clear'), onClick: () => updateFilter('') }, '×')
+          )
+        ),
+        visible.length > 0 && h('div', { className: 'dpe-head', 'aria-hidden': true },
+          ...['name', 'size', 'modified'].map(key => h('span', { key }, t('search.' + key)))
+        ),
         visible.length > 0
-          ? h(
-              'ul',
-              { key: 'list', className: 'dpe-hit-list' },
-              visible.map((row, index) => h(SearchHit, { key: `${index}:${row.path}`, row, openFile, localeTag, t }))
-            )
-          : null,
-        model.rows.length === 0
-          ? h(
-              'div',
-              { key: 'empty' },
-              h(Line, null, t('search.emptyTitle')),
-              h(Line, null, t('search.emptyHint'))
-            )
-          : null,
-        footer.length > 0 ? h(Line, { key: 'foot' }, footer.join(' ')) : null
-      ].filter(Boolean);
+          ? h('ul', { className: 'dpe-hit-list' },
+              visible.map(row => h(SearchHit, { key: row.path, row, openFile, localeTag, t })))
+          : h('div', { className: 'dpe-empty' }, t('search.localEmpty')),
+        pages > 1 && h('div', { className: 'dpe-pager' },
+          h('span', { role: 'status' }, range()),
+          h('div', { className: 'dpe-controls' },
+            h('button', { type: 'button', disabled: page === 0, onClick: () => setPage(page - 1) }, t('search.prev')),
+            h('span', null, (page + 1) + ' / ' + pages),
+            h('button', { type: 'button', disabled: page + 1 >= pages, onClick: () => setPage(page + 1) }, t('search.next'))
+          )
+        ),
+        model.rows.length < model.returned && h('div', { className: 'dpe-note' },
+          t('search.saved', { n: count(model.rows.length), returned: count(model.returned) }))
+      );
     }
 
     /** Search card. */
@@ -635,8 +797,8 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       const meta = state === 'ok' ? cardMeta(block) : null;
       const model = meta === null ? null : normalizeSearchMeta(meta);
       const query = model !== null && model.query !== '' ? model.query : argText(block, 'query');
-      const recorded = phase === 'result' ? resultText(block) : '';
-      const failedMessage = state === 'error' || state === 'stopped' ? recorded.replace(/^Error:\s*/i, '').trim() : '';
+      const recorded = phase === 'result' && !model ? resultText(block) : '';
+      const failedMessage = state === 'error' ? recorded.replace(/^Error:\s*/i, '').trim() : '';
       const kind = state === 'ok' ? null : failureKind(failedMessage);
 
       let summary = query;
@@ -644,17 +806,21 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       let suffix = null;
       if (running) {
         summary = query === '' ? t(state === 'preparing' ? 'state.preparing' : 'state.searching') : query;
-      } else if (state === 'error' || state === 'stopped') {
+      } else if (state === 'stopped') {
+        suffix = t('state.stopped');
+      } else if (state === 'error') {
         summary = failedMessage === '' ? t('search.failedTitle') : firstLine(failedMessage);
         summaryTone = 'error';
       } else if (model !== null) {
-        if (model.returned === 0) suffix = t('search.noMatches');
+        if (model.returned === 0) suffix = t(model.total ? 'search.end' : 'search.noMatches');
         else suffix = `${formatCount(model.returned, localeTag)}/${formatCount(model.total, localeTag)}`;
       }
 
       let body = null;
       if (phase === 'result') {
-        if (state === 'error' || state === 'stopped') {
+        if (state === 'stopped') {
+          body = h(Line, null, recorded || t('state.stopped'));
+        } else if (state === 'error') {
           body = [
             h(Line, { key: 'state', tone: 'error' }, kind === 'notRunning' ? t('search.notRunningTitle') : t('search.failedTitle')),
             failedMessage !== '' ? h(Line, { key: 'message', tone: 'error' }, failedMessage) : null,
@@ -662,11 +828,10 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
               Line,
               { key: 'hint' },
               `${t('hint.title')}: ${kind === 'notRunning' ? t('hint.notRunning') : t('hint.searchGeneric')}`
-            ),
-            kind === 'notRunning' ? h(Line, { key: 'code' }, AUTOSTART_SNIPPET) : null
+            )
           ].filter(Boolean);
         } else if (model !== null) {
-          body = h(SearchBody, { model, localeTag, openFile, t });
+          body = h(SearchBody, { key: props.callId, model, localeTag, openFile, t });
         } else {
           body = h(RecordedBody, { title: t('search.recordedResult'), text: recorded });
         }
@@ -675,13 +840,13 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       const resultsLabel =
         model === null
           ? undefined
-          : model.returned === 0
+          : model.total === 0
             ? t('search.resultsAriaEmpty')
-            : model.returned === 1
+            : model.total === 1
               ? t('search.resultsAriaOne')
               : t('search.resultsAria', {
-                  returned: formatCount(Math.min(model.rows.length, CARD_ROW_DISPLAY), localeTag),
-                  total: formatCount(model.returned, localeTag)
+                  returned: formatCount(model.returned, localeTag),
+                  total: formatCount(model.total, localeTag)
                 });
 
       return h(CardShell, {
@@ -704,44 +869,39 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
     //#endregion
 
     //#region everything_status
-    /** Expanded status body: plain label/value lines, left aligned. */
-    function StatusBody(props) {
-      const { model, localeTag, t } = props;
-      const rows = [];
-      const stateWord = model.available
-        ? t('status.state.available')
-        : model.error === undefined
-          ? t('status.state.unavailable')
-          : failureKind(model.error) === 'notRunning'
-            ? t('status.state.notRunning')
-            : t('status.state.unavailable');
-      rows.push([t('status.field.state'), stateWord]);
-      rows.push([
-        t('status.field.version'),
-        model.clientVersion === undefined ? t('status.value.unknown') : `v${model.clientVersion}`
-      ]);
-      if (model.indexedItems !== undefined) {
-        rows.push([
-          t('status.field.indexedItems'),
-          model.indexedItems === 1
-            ? t('status.itemValue', { n: formatCount(model.indexedItems, localeTag) })
-            : t('status.itemsValue', { n: formatCount(model.indexedItems, localeTag) })
-        ]);
+    function statusWord(model, t) {
+      if (model.available) {
+        if (model.databaseLoaded === false) return t('status.indexLoadingWord');
+        return t(model.databaseLoaded ? 'status.ready' : 'status.state.available');
       }
-      if (model.databaseLoaded !== undefined) {
-        rows.push([
-          t('status.field.indexStatus'),
-          model.databaseLoaded ? t('status.value.ready') : t('status.value.loading')
-        ]);
-      }
-      if (model.platform !== '') rows.push([t('status.field.platform'), model.platform]);
-      if (model.sdkDll !== '') rows.push([t('status.field.sdkDll'), model.sdkDll]);
-      const out = rows.map(([key, value], index) => h(Line, { key: `row:${index}` }, `${key}  ${value}`));
-      if (!model.available) {
-        if (model.error !== undefined) out.push(h(Line, { key: 'error', tone: 'error' }, model.error));
-        out.push(h(Line, { key: 'hint' }, `${t('hint.title')}: ${model.hint ?? t('status.hintGeneric')}`));
-      }
-      return out;
+      const missing = model.errorCode ? model.errorCode === 'IPC' : failureKind(model.error) === 'notRunning';
+      return t(missing ? 'status.state.notRunning' : 'status.state.unavailable');
+    }
+
+    function StatusBody({ model, t }) {
+      const health = !model.available ? 'down' : model.databaseLoaded === false ? 'loading' : 'ready';
+      const rows = [
+        ['error', model.error],
+        ['platform', model.platform], ['sdkDll', model.sdkDll]
+      ];
+      const hint = DICT.en['status.hint.' + model.errorCode]
+        ? t('status.hint.' + model.errorCode) : model.hint ?? t('status.hintGeneric');
+      return h('div', null,
+        h('div', { className: 'dpe-health', 'data-health': health },
+          h('strong', null, model.available ? 'Everything' : statusWord(model, t)),
+          model.clientVersion && h('span', null, 'v' + model.clientVersion),
+          model.autoStart !== undefined && h('span', { className: 'dpe-start' },
+            t('status.field.autoStart') + ' · ' + t(model.autoStart ? 'status.on' : 'status.off'))
+        ),
+        health === 'loading' && h(Line, null, t('status.loading')),
+        !model.available && h('div', { className: 'dpe-note' }, hint),
+        rows.some(([, value]) => value) && h('details', { className: 'dpe-details' },
+          h('summary', null, t('status.details')),
+          h('dl', null, rows.filter(([, value]) => value).flatMap(([key, value]) => [
+            h('dt', { key }, t('status.field.' + key)), h('dd', { key: key + '-value' }, value)
+          ]))
+        )
+      );
     }
 
     /** Everything availability card. */
@@ -754,35 +914,37 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       const running = phase !== 'result';
       const meta = state === 'ok' ? cardMeta(block) : null;
       const model = meta === null ? null : normalizeStatusMeta(meta);
-      const recorded = phase === 'result' ? resultText(block) : '';
+      const recorded = phase === 'result' && !model ? resultText(block) : '';
 
       let summary = t('status.state.unknown');
       let summaryTone;
       let suffix = null;
       if (running) {
         summary = t('state.checking');
-      } else if (state === 'error' || state === 'stopped') {
+      } else if (state === 'stopped') {
+        summary = t('state.stopped');
+      } else if (state === 'error') {
         summary = firstLine(recorded.replace(/^Error:\s*/i, '').trim()) || t('status.state.failed');
         summaryTone = 'error';
       } else if (model === null) {
         summary = firstLine(recorded) || t('status.state.unknown');
       } else if (model.available) {
-        summary = t('status.state.available');
-        if (model.databaseLoaded === false) suffix = t('status.indexLoadingWord');
-        else if (model.indexedItems !== undefined) {
+        summary = statusWord(model, t);
+        if (model.databaseLoaded !== false && model.indexedItems !== undefined) {
           suffix = t(model.indexedItems === 1 ? 'status.itemValue' : 'status.itemsValue', {
             n: formatCount(model.indexedItems, localeTag)
           });
         }
       } else {
-        const kind = model.error === undefined ? 'unavailable' : failureKind(model.error);
-        summary = kind === 'notRunning' ? t('status.state.notRunning') : t('status.state.unavailable');
-        suffix = model.error === undefined ? null : firstLine(model.error);
+        summary = statusWord(model, t);
+        summaryTone = 'error';
       }
 
       let body = null;
       if (phase === 'result') {
-        if (state === 'error' || state === 'stopped') {
+        if (state === 'stopped') {
+          body = h(Line, null, recorded || t('state.stopped'));
+        } else if (state === 'error') {
           const message = recorded.replace(/^Error:\s*/i, '').trim();
           body = [
             h(Line, { key: 'state', tone: 'error' }, t('status.state.failed')),
@@ -790,7 +952,7 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
             h(Line, { key: 'hint' }, `${t('hint.title')}: ${t('status.hintGeneric')}`)
           ].filter(Boolean);
         } else if (model !== null) {
-          body = h(StatusBody, { model, localeTag, t });
+          body = h(StatusBody, { model, t });
         } else {
           body = h(RecordedBody, { title: t('search.recordedResult'), text: recorded });
         }
@@ -815,6 +977,47 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       });
     }
     //#endregion
+
+    // The host owns the value, its revision and persistence in the current profile.
+    function StartupSetting({ form, t: bound }) {
+      const t = makeTranslator(bound);
+      const snapshot = React.useSyncExternalStore(
+        React.useCallback(listener => form.subscribe(listener), [form]),
+        () => form.getSnapshot()
+      );
+      const [saving, setSaving] = React.useState(false);
+      const [failed, setFailed] = React.useState(false);
+      const ready = snapshot.status === 'ready' && typeof snapshot.value?.autoStart === 'boolean';
+      const enabled = ready && snapshot.value.autoStart;
+      const writable = ready && snapshot.writable;
+      const toggle = async () => {
+        if (!writable || saving) return;
+        setSaving(true);
+        setFailed(false);
+        try {
+          const ops = [{ op: 'set', path: ['autoStart'], value: !enabled }];
+          setFailed(!await form.mutate(ops, snapshot.revision));
+        } catch {
+          setFailed(true);
+        } finally {
+          setSaving(false);
+        }
+      };
+      return h('div', { className: 'dpe-setting' },
+        h('div', null,
+          h('strong', null, t('settings.title')),
+          h('small', { id: 'dpe-start-description' }, t('settings.help')),
+          failed && h('small', { role: 'alert' }, t('settings.failed')),
+          saving && h('small', { role: 'status' }, t('settings.saving')),
+          !writable && snapshot.status !== 'loading' && h('small', null, t('settings.readOnly'))
+        ),
+        h('button', {
+          className: 'dpe-switch', type: 'button', role: 'switch', disabled: !writable || saving,
+          'aria-label': t('settings.title'), 'aria-describedby': 'dpe-start-description',
+          'aria-checked': enabled, onClick: toggle
+        })
+      );
+    }
 
     //#region plugin
     /**
@@ -901,6 +1104,13 @@ button.dpe-hit-name:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid 
       ctx.slots.inject('tool.call.toolview', function* () {
         yield ctx.slots.register({ name: 'tool.call.toolview', key: 'everything_search', locale: NS }, guarded(EverythingSearchCard));
         yield ctx.slots.register({ name: 'tool.call.toolview', key: 'everything_status', locale: NS }, guarded(EverythingStatusCard));
+      });
+      // Older clients can still render both cards without the settings service.
+      ctx.inject?.(['configForms', 'slots'], settings => {
+        settings.slots.inject('plugins.bundle.config', () => settings.slots.register(
+          { name: 'plugins.bundle.config', key: 'dsh-plugin-everything', locale: NS },
+          props => h(StartupSetting, { form: settings.configForms.get('everything'), t: props.t })
+        ));
       });
     }
 

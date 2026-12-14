@@ -1,318 +1,209 @@
 <p align="center">
-  <img src="icon.svg" width="96" height="96" alt="dsh-plugin-everything icon" />
+  <img src="assets/hero.png" alt="dsh-plugin-everything" width="100%" />
 </p>
-
-<h1 align="center">dsh-plugin-everything</h1>
 
 <p align="center">
   <a href="https://github.com/topics/dsh-plugin"><img alt="DSH Plugin" src="https://img.shields.io/badge/DSH%20Plugin-dsh--plugin-4D6BFE?style=flat-square"></a>
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="DeepSeek Harness" src="https://img.shields.io/badge/DeepSeek%20Harness-compatible-4D6BFE?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
-  <a href="https://github.com/keyblues/dsh-plugin-everything/releases"><img alt="Release" src="https://img.shields.io/github/v/release/keyblues/dsh-plugin-everything?style=flat-square"></a>
   <a href="https://www.npmjs.com/package/dsh-plugin-everything"><img alt="npm" src="https://img.shields.io/npm/v/dsh-plugin-everything?style=flat-square"></a>
+  <a href="https://github.com/keyblues/dsh-plugin-everything/releases"><img alt="Release" src="https://img.shields.io/github/v/release/keyblues/dsh-plugin-everything?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
 </p>
 
 <p align="center">
-  A <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> (DSH) plugin that gives the agent
-  whole-disk file search through the official <a href="https://www.voidtools.com/">voidtools Everything</a> SDK:
-  the plugin calls <code>Everything64.dll</code> in-process over N-API FFI, so queries come back in milliseconds —
-  no <code>es.exe</code> process, no HTTP server.
-  <br />
-  中文文档：<a href="README.md">README.md</a>
+  <a href="README.md">简体中文</a> · <strong>English</strong>
 </p>
 
-> **DSH plugin identifier**: this repository is a DeepSeek Harness plugin bundle. Its GitHub
-> topic is [`dsh-plugin`](https://github.com/topics/dsh-plugin), `package.json` declares
-> `dsh.bundle.patch`, the `dsh-plugin` keyword and an `engines.dsh` range for the supported
-> DSH versions, so DSH community catalogs can discover it by topic.
+<p align="center">
+  Give <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> whole-disk file search powered by the official <a href="https://www.voidtools.com/">voidtools Everything</a> SDK.<br />
+  No <code>es.exe</code>, no HTTP server — with deep pagination, interactive chat cards, and self-healing worker isolation.
+</p>
 
-## Why
+---
 
-By default an agent can only walk directories inside its workspace, which is slow for cross-drive
-lookups, installed tools, or old downloads. This plugin exposes the Everything index as model tools:
-one call returns full paths plus size and modified time for matches across every indexed volume,
-in milliseconds — the call goes straight to the SDK DLL in-process, with no subprocess or HTTP hop.
+## Highlights
 
-## Requirements
+- **Millisecond NTFS Index Search**: Queries the local Everything index directly via `Everything64.dll` and bundled `koffi`, returning full paths, sizes, and modified timestamps instead of slow directory walks.
+- **Deep Pagination & 6 Sort Modes**: Supports `offset` / `nextOffset` paging (up to 500 matches per call) across `name`, `path`, `size`, `date-created`, `date-modified`, and `recent`, reporting `actualSort` / `actualDescending` whenever the SDK falls back.
+- **Interactive Chat Cards**: Renders dedicated search and status cards with instant snapshot filtering, 8-row paging, full-path reveal, click-to-open in the DSH sidebar, one-click path copying, and DSH's native **Inspect** button.
+- **Live Auto-Start Toggle**: Flip **Start Everything automatically** right on the plugin settings page (off by default) with deduplicated concurrent startup probes.
+- **Isolated & Self-Healing**: Runs the SDK inside a persistent isolated worker process (`sdk-worker.cjs`); timeouts hard-kill only that worker and cancel runaway Everything scans so the next call recovers in milliseconds without restarting DSH.
+- **Zero-Compilation Bundle**: Ships `Everything64.dll` and prebuilt Windows x64 `koffi` binaries ready to use offline.
 
-- DeepSeek Harness on **Windows x64**.
-- [voidtools Everything](https://www.voidtools.com/) installed **and running** (1.4+, tested with
-  1.4.1.1032). The index lives inside the Everything process; the plugin reads it over the
-  Everything SDK IPC. Without the client there is nothing to query.
-- No Everything Service, no HTTP/ETP server and no `es.exe` (the Everything CLI) are required — the
-  plugin ships the official SDK DLL.
-- If Everything is not running the tools return a clear hint; enable `autoStart` in the config to
-  let the plugin launch it.
+---
 
-## Install
+## Quick Start
 
-**TL;DR: in DSH Desktop open Plugins → install task and enter `dsh-plugin-everything`.**
-The installer pulls the latest version from the npm registry (currently `1.1.1`); the
-`everything_search` / `everything_status` tools appear immediately, no Harness restart needed.
+### Requirements
 
-### Option 1: npm package (recommended)
+- DeepSeek Harness (Web or Desktop) on **Windows x64**.
+- [voidtools Everything](https://www.voidtools.com/) installed **and running** (1.4.1+, tested with `1.4.1.1032`).
+- **No** Everything Service, **no** HTTP/ETP server, and **no** `es.exe` required.
 
-DSH Desktop: Plugins → install task → enter `dsh-plugin-everything`
-(use `dsh-plugin-everything@1.1.1` to pin a version).
+### Install
 
-DSH Desktop bundles the `dsh` command starting with `0.2.0-rc.2`. Initialize the desktop profile
-and fully quit Desktop before running this command.
+**Recommended (DSH Desktop UI)**: Open **Plugins → Install task** and enter `dsh-plugin-everything`. The package installs from npm and registers both tools immediately with no restart required.
+
+**CLI**: Install into your target profile with `dsh` (quit Desktop completely before modifying `desktop`):
 
 ```powershell
+# Desktop profile
 dsh plugin --profile desktop add dsh-plugin-everything
-```
 
-With the npm build of DSH, install into the Web profile and start it.
-
-```powershell
+# Or Web profile
 dsh plugin --profile web add dsh-plugin-everything
 dsh web
 ```
 
-Update to the latest version by running the same `add` again.
+Run the same `add` command to upgrade, or pin a version with `dsh-plugin-everything@1.2.0`.
 
-> - npm page: <https://www.npmjs.com/package/dsh-plugin-everything>
-> - latest version: `npm view dsh-plugin-everything version`
+<details>
+<summary>Alternative install methods, Desktop installer inputs, and uninstall</summary>
 
-### Option 2: GitHub release tarball / local `.tgz` (offline, pinned version)
-
-1. Download `dsh-plugin-everything-1.1.1.tgz` from
-   [Releases](https://github.com/keyblues/dsh-plugin-everything/releases).
-2. Enter that tarball's absolute path in the Desktop installer
-   (e.g. `C:\Downloads\dsh-plugin-everything-1.1.1.tgz`), or ask the agent to run
-   `plugin_manager install_bundle target=<tgz path>`.
-
-Useful when npm is unavailable or a fixed version must be installed offline.
-
-### Option 3: local source directory (development / debugging)
-
-```powershell
-git clone https://github.com/keyblues/dsh-plugin-everything.git
-```
-
-Enter the directory's absolute path in the Desktop installer, or ask the agent to run
-`plugin_manager install_bundle target=<directory>`. Reinstall after editing the source.
-
-### Inputs accepted by the Desktop installer
+#### Accepted Desktop Installer Inputs
 
 | Input | Notes |
 | --- | --- |
-| `dsh-plugin-everything` | **npm package name (recommended)**: installs the latest version from the npm registry |
-| `dsh-plugin-everything@1.1.1` | npm package name with a pinned version |
-| `C:\Downloads\dsh-plugin-everything-1.1.1.tgz` | local release tarball / `.tgz` path |
-| `C:\path\to\everything-plugin` | local directory (a clone of this repository) |
-| `https://github.com/keyblues/dsh-plugin-everything` | GitHub repository address; pnpm still has to reach github.com, so a restricted network fails with `ECONNRESET` — use the “use mainland China mirror” action or one of the inputs above |
+| `dsh-plugin-everything` | **npm package name (recommended)**: installs the latest release from npm |
+| `dsh-plugin-everything@1.2.0` | npm package name with an explicit version |
+| `C:\Downloads\dsh-plugin-everything-1.2.0.tgz` | Local `.tgz` tarball (offline or pinned release) |
+| `C:\path\to\dsh-plugin-everything` | Local source checkout (reinstall after edits) |
+| `https://github.com/keyblues/dsh-plugin-everything` | GitHub repo URL (use the China mirror option if `git` hits `ECONNRESET`) |
 
-The install target is `~/.dsh/profiles/desktop`; the tools appear immediately after installation.
+#### Install / Uninstall via Agent
 
-### Uninstall
+- **Install local bundle/dir**: ask the agent to run `plugin_manager install_bundle target=<.tgz or directory path>`.
+- **Uninstall**: disable/remove in **Settings → Plugins**, or ask the agent to run `plugin_manager remove_bundle target=dsh-plugin-everything`.
 
-`plugin_manager remove_bundle target=dsh-plugin-everything`, or disable/remove it in
-Settings → Plugins.
+</details>
 
-## Tools
+### Try Asking the Agent
 
-| Tool | Purpose |
-| --- | --- |
-| `everything_search` | Search files/folders across all indexed volumes with Everything syntax; returns path, size, modified time and total match count |
-| `everything_status` | Check whether Everything is reachable, its version, the number of indexed items, and the SDK DLL path |
+> - "Check Everything status and see how many items are indexed."
+> - "Find the 10 most recently modified PDF files, then fetch the next batch."
+> - "Search across all drives for `config.yml` modified today outside `node_modules`."
 
-`everything_search` parameters:
+---
 
-| Parameter | Type | Description |
-| --- | --- | --- |
-| `query` | string (required) | Everything search expression |
-| `max` | integer | Result limit 1–500, defaults to the plugin config `maxResults` (50) |
-| `sort` | enum | `name` (default) / `path` / `size` / `date-created` / `date-modified` / `recent` |
-| `descending` | boolean | Reverse the sort order, default `false` |
+## Tools & Search Syntax
 
-Everything syntax examples:
+The plugin registers `everything_search` (query the index) and `everything_status` (check client reachability, version, `databaseLoaded`, `indexedItems`, `sdkDll`, and diagnostics).
 
+### `everything_search` Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `query` | `string` | Yes | Everything search expression; `""` matches all indexed items (NUL characters rejected) |
+| `max` | `integer` | No | Result limit (1–500), defaults to `maxResults` (`50`) |
+| `offset` | `integer` | No | Matches to skip (0–2147483647), default `0` |
+| `sort` | `enum` | No | `name` (default) / `path` / `size` / `date-created` / `date-modified` / `recent` |
+| `descending` | `boolean` | No | Reverse sort direction, default `false` |
+
+> **Pagination**: When `truncated` is `true`, pass `nextOffset` back as `offset` while keeping `query`, `sort`, and `descending` unchanged. Use `date-modified` for file modification time (`recent` maps to Everything's recent-change sort). If Everything falls back to another sort order, `actualSort` and `actualDescending` report the order actually used.
+
+### Query Cheatsheet
+
+```text
+notepad.exe                          # Filename contains notepad.exe
+report 2024 ext:pdf                  # 2024 AND PDF (spaces = AND)
+file:*.md path:"C:\work"             # Markdown files under a directory
+folder:node_modules                  # Folders only
+C:\Windows\ notepad                  # Trailing backslash scopes to that folder
+size:>10mb dm:today                  # Larger than 10 MB, modified today
+ext:log !$Recycle.Bin !WinSxS        # Exclude Recycle Bin and WinSxS
+中文文档                              # Native Unicode path support
 ```
-notepad.exe                          # name contains notepad.exe
-report 2024 ext:pdf                  # 2024 + PDF
-file:*.md path:"C:\work"             # markdown under a directory
-folder:node_modules                  # folders named node_modules
-C:\Windows\ notepad                  # trailing backslash = scope to that folder
-size:>10mb dm:today                  # larger than 10 MB, modified today
-中文文件                              # Unicode file names
-```
 
-See [Everything search syntax](https://www.voidtools.com/support/everything/searching/).
+> Full syntax reference: [Everything Search Syntax](https://www.voidtools.com/support/everything/searching/).  
+> **Performance tip**: Unindexed filters like `content:` read file contents from disk and can easily exceed `queryTimeoutMs` across full volumes. Always narrow the search first with indexed constraints such as `path:`, `ext:`, or `dm:`.
 
-## Tool cards (Web UI)
+---
 
-The package ships a Client half, `client.js`, which registers two cards into the Web client's
-`tool.call.toolview` slot. `everything_search` and `everything_status` therefore render as dedicated
-cards instead of the generic tool row:
+## Tool Cards & Configuration
 
-| Card | Collapsed row | Expanded body |
-| --- | --- | --- |
-| **Everything search** | search glyph, title, query, `returned/matched` counter | a totals line (matches / shown / sort / truncation) plus at most 8 hit lines (file/folder glyph, name, containing directory, size and modified time; clicking the name opens the file); extra rows fold into one explanatory line and stay in the model-facing result text |
-| **Everything status** | state word, indexed items | left-aligned `state / version / indexed items / index status / platform / SDK DLL` lines; when unavailable, the recorded error plus the `autoStart` hint |
+### Interactive Cards
 
-- **Data source:** the Host tool's `output.presentationMeta` projection, persisted with the result.
-  The card never re-parses the model-facing result text, so paths containing `(` or `,` cannot be
-  misread. The projection carries at most 100 rows to keep the session log small; the full result
-  text the model sees is unchanged.
-- **Theme:** only `--dsw-alias-*` theme tokens, so light and dark need no separate artwork; row height
-  and type scale follow the interface content-font setting.
-- **Copy:** Chinese and English through the Client locale dictionary, switching with the UI language.
-- **Fallback:** each card renders inside a crash boundary, so a rendering error degrades to one plain
-  text row instead of a blank entry.
-- **Taking effect:** Host tool changes apply on the next Host load; a new or updated Client half needs
-  one Harness restart (or a Web page reload) before the browser loads the new bundle.
+- **Search Card**: Collapsed view shows the query and `returned/total` counts; expanded view pages 8 items at a time (up to 100 snapshot rows persisted in `presentationMeta`, while the model receives up to 500). Supports live substring filtering (`Esc` clears), directory path expansion, clicking a filename to open in the DSH sidebar, and one-click path copy without re-querying disk on historical sessions.
+- **Status Card**: Collapsed view highlights readiness and total indexed items; expanded view displays version, recorded auto-start preference, platform, and SDK DLL path, plus actionable hints mapped to `IPC`, `TIMEOUT`, `START_FAILED`, `SDK_LOAD_FAILED`, and `INDEX_LOADING`.
+- **Native Inspect Button**: Both cards integrate DSH's `InspectButton` (revealed on hover or Tab focus when expanded, with a fallback button for older clients); see [docs/inspect-button.md](docs/inspect-button.md).
 
-## Configuration
+### Configuration
 
-Override the plugin row in the profile `cordis.patch.yml` (user patch layer):
+Toggle **Start Everything automatically** (`autoStart`, default off) live under **Plugins → Everything File Search**. To customize limits or paths, override the plugin entry in your profile's `cordis.patch.yml`:
 
 ```yaml
 - id: everything
   config:
-    maxResults: 50          # default result limit (1-500)
-    queryTimeoutMs: 10000   # per-query timeout; terminates the SDK worker, rebuilt on next query
-    autoStart: false        # launch Everything when it is not running
+    maxResults: 50          # Default result limit (1–500)
+    queryTimeoutMs: 10000   # Per SDK request timeout (500–120000 ms)
+    autoStart: false        # Auto-launch Everything on IPC error
     everythingPath: 'C:\Program Files\Everything\Everything.exe'
-    sdkPath: ''             # empty = bundled native/Everything64.dll
+    sdkPath: ''             # Empty = bundled native/Everything64.dll
 ```
 
-## Architecture
+When `autoStart: true` and IPC fails, concurrent callers share a single launch attempt and poll readiness with increasing delays (up to ~2.5s total) before retrying the original request once.
 
+---
+
+## Architecture & Reliability
+
+```text
+index.js            Registers everything_search, everything_status, and Config schema
+lib/search.js       Config bounds, query validation, sort mapping, and pagination
+lib/service.js      Auto-start lifecycle, launch deduplication, and typed error hints
+lib/bridge.js       SdkBridge request queue, AbortSignal support, worker process lifecycle
+sdk-worker.cjs      Isolated worker process calling native/Everything64.dll via koffi
+lib/presentation.js Model text rendering and lossless presentationMeta snapshots
+client.js           Web/Desktop tool cards, local filtering, and live settings toggle
 ```
-Agent tool call
-   │
-   ▼
-index.js  ── worker_threads ──▶  sdk-worker.cjs
-(tool registration/config)       │  koffi (N-API FFI)
-                                 ▼
-                          native/Everything64.dll  (official Everything SDK)
-                                 │  WM_COPYDATA IPC
-                                 ▼
-                          Everything.exe NTFS index
-```
 
-- **SDK**: the official `Everything64.dll` (unmodified, from
-  [Everything-SDK.zip](https://www.voidtools.com/Everything-SDK.zip)) is called through
-  `Everything_SetSearchW` / `Everything_QueryW` / `Everything_GetResult*` — structured paths,
-  sizes and FILETIME, no text parsing.
-- **FFI** uses the prebuilt Windows x64 koffi 3.3.4 module to call the SDK DLL through Node-API
-  from a Node.js or Electron Host.
-- **No subprocess, no port**: the query path is worker → koffi → `Everything64.dll` → Everything
-  IPC; no `es.exe` child process is spawned and no local HTTP port is opened.
-- **Worker isolation**: `Everything_QueryW(true)` waits on the Everything IPC reply without a
-  native timeout, so queries run in a worker thread with our own timeout. A timed-out worker is
-  terminated and rebuilt on the next query, keeping the Host event loop responsive.
-- The bundle is self-contained: koffi and the SDK DLL ship inside it — no network access or
-  compilation at install time.
+- **Serialized & Process-Isolated**: `Everything64.dll` keeps process-global search state behind a process-wide critical section. `SdkBridge` serializes calls onto a persistent isolated worker process (`sdk-worker.cjs`, spawned headless via `ELECTRON_RUN_AS_NODE=1` inside DSH Desktop) for millisecond reuse with OS-level isolation; idle workers are `unref`ed and cleaned up on host exit.
+- **Self-Healing Timeouts**: On `queryTimeoutMs` expiration, `SdkBridge` immediately terminates the worker process with `SIGKILL` — breaking any blocked Win32 `GetMessageW`/`SendMessageW` wait and telling Everything to abort the in-flight scan — then clears the retirement gate with a tight bound so the very next query transparently spawns a fresh worker process.
 
-## DSH version support
+---
+
+## Compatibility, Verification & Release
+
+### DSH Compatibility
 
 | Item | Value |
 | --- | --- |
-| Declared range (`engines.dsh`) | `>=0.1.7-rc.1 <0.3.0-0` |
-| Earliest RC verified end to end | **`0.1.7-rc.1`** (Windows x64, npm Web and official Desktop Host) |
+| Declared range (`engines.dsh`) | `>=0.1.7-rc.1 <0.3.0-0 || 0.3.0-rc.1` |
+| Earliest RC verified end-to-end | **`0.1.7-rc.1`** (Windows x64, npm Web & Desktop Host) |
 
-On `0.1.7-rc.1`, the installed plugin ran real search and status queries through the Everything SDK
-and displayed both expandable result cards in Web. The Desktop test used official installer build
-`0.1.7-rc.1.20260924.1`. Both tools also ran on `0.1.5-rc.3`. Its Web tool card API omits the
-`phase` prop, so the cards never reach their result state.
-
-Starting with `0.2.1-rc.1`, DSH checks `engines.dsh` during installation and startup. Earlier
-releases use their original compatibility rules.
-
-- **Install**: local-path and registry specs are checked before pnpm runs and refused with
-  `incompatible-version`; tarball and git specs are judged after installation and rolled back.
-- **Startup**: incompatible bundles are skipped (`skippedBundles`) and incompatible plugin rows
-  are disabled — their modules are never imported.
-
-To run anyway, grant an exact-version exemption (this does not widen the declared range):
+DSH `0.2.1-rc.1+` validates `engines.dsh` during install and startup. To test against an undeclared runtime explicitly, grant an exact-version exemption:
 
 ```powershell
-dsh plugin --profile desktop allow-version dsh-plugin-everything@1.1.1 --dsh-version <runtime version> --accept-risk
+dsh plugin --profile desktop allow-version dsh-plugin-everything@1.2.0 --dsh-version <runtime-version> --accept-risk
 ```
 
-or use `set_version_exemption` in the plugin manager after the user accepts the risk. After a DSH
-upgrade, check for a compatible plugin release before restarting or reinstalling.
-
-## Compatibility and limits
-
-- **Windows x64 only**; other platforms get an explicit error from the tools.
-- Requires a running Everything client; tested with 1.4.1, Everything 1.5 alpha untested.
-- Results are an Everything index snapshot; very recent file changes may take a second or two.
-- Results include `$Recycle.Bin`, `WinSxS` and other system directories; exclude them with
-  `!$Recycle.Bin` when needed.
-
-## Verification
-
-### v1.1.0 (tool cards)
-
-- **Static checks:** `node --check client.js` passes, `package.json` parses, and the `dsh.client`
-  declaration (`platform: "web"`, `immediately`, `inject: ["@deepseek-ai/dsh-client-ui-tool"]`) plus
-  `exports["./client"]` match what `dsh-client-modules` parses at Host boot.
-- **Smoke tests** (`npm test`): the Host side exercises the `presentationMeta` projection (fields,
-  100-row cap, malformed-row filtering, available/unavailable/failed status, model-facing output
-  unchanged); the Client side executes the bundle headlessly, checks both registered keys, the
-  stylesheet and zh/en dictionary parity, then renders collapsed/expanded, query, counters,
-  truncation, empty, failed, not-running, fallback and crash-boundary states.
-- **Runtime:** the Host caches each package's `dsh.client` verdict (`pkgMeta`) until restart, so a
-  new Client half needs one DSH Desktop restart. Afterwards run `node scripts/verify-live.mjs`
-  (reads `$env:DSH_WEB_URL`) to prove V1 a `dsh-plugin-everything` row in the plugin graph and
-  V2 that its bundle URL serves the `window.__ModuleLoader__` registration.
-- **Visual check:** no browser control is available here, so the cards' look still needs a human
-  pass in the GUI; row height (`24px + content-font delta`), type scale
-  (`--dsh-content-font-size-secondary`), the 2px separator dot and all colours follow the
-  first-party ToolRow and `--dsw-alias-*` tokens, so light/dark switch automatically.
-
-### v1.0.3
-
-- `install_bundle` reported `application: applied`, `enabled: true`, no warnings.
-- Live queries: `notepad.exe` (18 matches), Unicode file names, `path:`/`file:`/`folder:`/`ext:`
-  syntax, size-descending order, truncation counts, empty results and `max` clamping all passed.
-- Failure path: a missing SDK DLL produces a readable `SDK_LOAD_FAILED` error without crashing
-  the Host.
-- Version declaration: `engines.dsh` passed the install check on 0.2.1-rc.3, and a probe package
-  declaring `engines.dsh: ">=99.0.0"` was refused by DSH with `incompatible-version`, proving the
-  declaration is enforced.
-- Packaging: the `npm pack` artifact was unpacked and its worker + DLL + koffi loaded and queried
-  independently.
-- Display assets: zh/en locale titles/descriptions and `icon.svg` are exported and shipped; icon
-  rendering in the GUI still needs a human look (no browser control here).
-
-## Automated publishing
-
-[`.github/workflows/publish.yml`](.github/workflows/publish.yml) publishes the package to the npm
-registry and attaches the packed `.tgz` to the GitHub release. **npm Trusted Publishing** is already
-configured (GitHub Actions OIDC, no long-lived token):
-
-```
-package:     dsh-plugin-everything
-workflow:    publish.yml
-repository:  keyblues/dsh-plugin-everything
-permissions: publish, stage publish
-trust id:    3aa47032-1bb5-4253-a6d6-7f92ca5b19ce
-```
-
-Release flow:
+### Verification
 
 ```powershell
-# 1. bump version in package.json + CHANGELOG
+npm test                              # Cross-platform unit tests, Host meta smoke, and Client card smoke tests
+npm run test:sdk                      # Live Windows SDK integration test (status, Unicode, sort, paging, concurrency)
+node scripts/verify-live.mjs <WebURL> # Verify plugin graph & client bundle served by a live DSH instance
+```
+
+<details>
+<summary>Maintainer release workflow (npm Trusted Publishing / GitHub Actions)</summary>
+
+[`.github/workflows/publish.yml`](.github/workflows/publish.yml) uses **npm Trusted Publishing (OIDC)**. Pushing a `v*` tag automatically runs `npm test`, `npm pack`, `npm publish --access public`, and creates/updates the GitHub Release with the `.tgz` asset:
+
+```powershell
 git commit -am "chore(release): vX.Y.Z"
 git tag vX.Y.Z
-# 2. push the tag to publish
 git push origin main --tags
 ```
 
-The workflow packs the bundle, runs `npm publish` (with provenance), then creates/updates the
-GitHub release and uploads the tarball. It can also be started manually from the Actions tab to
-publish the version currently in `package.json`.
+</details>
 
-Fallback without OIDC: `npm login` followed by `npm publish --access public` (2FA required).
+---
 
 ## License
 
 - Plugin code: [MIT](LICENSE)
 - Everything SDK (`native/Everything64.dll`): MIT, Copyright (C) 2016 David Carpenter / voidtools
-- koffi / @koromix/koffi-win32-x64: MIT, Copyright (C) Niels Martignène
-- Full notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- koffi / `@koromix/koffi-win32-x64`: MIT, Copyright (C) Niels Martignène
+- Full notices and bundled dependency details: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Everything File Search",
-    "description": "Whole-disk file search for the agent through the official Everything SDK: millisecond queries, no es.exe or HTTP server."
+    "description": "Search local indexes through the Everything SDK. Browse, filter and copy paths in chat without es.exe or an HTTP server."
   }
 }

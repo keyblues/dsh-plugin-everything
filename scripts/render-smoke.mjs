@@ -75,11 +75,19 @@ class FakeComponent {
 }
 const React = {
   createElement,
+  useCallback: fn => fn,
+  useSyncExternalStore: (_subscribe, get) => get(),
   Component: FakeComponent,
   useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}]
 };
 const requireShim = (id) => {
   if (id === 'react') return React;
+  if (id === '@deepseek-ai/dsh-client-ui-primitives/client') {
+    return {
+      InspectButton: ({ label, onClick }) =>
+        createElement('button', { className: 'host-inspect', type: 'button', onClick }, label)
+    };
+  }
   throw new Error(`unexpected require(${JSON.stringify(id)})`);
 };
 const moduleExports = entry.factory(requireShim);
@@ -98,7 +106,21 @@ const localeService = {
   }
 };
 const registrations = [];
+let settingsPanel;
+let saved;
+const snapshot = { status: 'ready', value: { autoStart: false }, writable: true, revision: 5 };
+const form = {
+  getSnapshot: () => snapshot,
+  async mutate(ops, revision) {
+    saved = { ops, revision };
+    return true;
+  }
+};
 const ctx = {
+  inject: (names, callback) => callback({
+    slots: ctx.slots,
+    configForms: { get: id => id === 'everything' ? form : undefined }
+  }),
   get: (name) => (name === 'locale' ? localeService : undefined),
   effect: (factory) => {
     const cleanup = factory();
@@ -106,7 +128,7 @@ const ctx = {
   },
   slots: {
     inject: (slot, callback) => {
-      check(`inject targets tool.call.toolview (got ${slot})`, slot === 'tool.call.toolview');
+      check('known slot ' + slot, ['tool.call.toolview', 'plugins.bundle.config'].includes(slot));
       const produced = callback();
       if (produced !== null && typeof produced === 'object' && typeof produced.next === 'function') {
         for (let step = produced.next(); !step.done; step = produced.next()) {
@@ -116,6 +138,10 @@ const ctx = {
       return () => {};
     },
     register: (options, component) => {
+      if (options.name === 'plugins.bundle.config' && options.key === 'dsh-plugin-everything') {
+        settingsPanel = component;
+        return () => {};
+      }
       registrations.push({ options, component });
       return () => {};
     }
@@ -297,6 +323,59 @@ const propsFor = (key, block, phase, open) => ({
 const search = byKey.get('everything_search').component;
 const status = byKey.get('everything_status').component;
 
+for (const [key, card, block] of [
+  ['everything_search', search, searchBlock],
+  ['everything_status', status, statusBlock]
+]) {
+  let calls = 0;
+  let toggles = 0;
+  const props = {
+    ...propsFor(key, block, 'result', true),
+    inspect: () => { calls++; },
+    useDisclosure: () => ({ expanded: true, toggle() { toggles++; } })
+  };
+  const tree = card(props);
+  const root = nodesByClass(tree, 'dpe-root')[0];
+  const buttons = nodesByClass(tree, 'host-inspect');
+  check(key + ' scopes native hover to the complete card', Object.hasOwn(root.props, 'data-inspect-scope'));
+  check(key + ' shows one localized InspectButton', buttons.length === 1 && textOf(buttons[0]) === '查看');
+  check(key + ' keeps Inspect outside the disclosure trigger and output',
+    ['dpe-row', 'dpe-io'].every(name => !nodesByClass(nodesByClass(tree, name)[0], 'host-inspect').length));
+  check(key + ' preserves the bound callback without invoking it during render', calls === 0 && buttons[0].props.onClick === props.inspect);
+  buttons[0].props.onClick();
+  check(key + ' inspects once without toggling', calls === 1 && toggles === 0);
+  for (const override of [{ inspect: undefined }, { useDisclosure: disclosure(false) }, { phase: 'running' }]) {
+    check(key + ' omits Inspect for ' + Object.keys(override)[0], !nodesByClass(card({ ...props, ...override }), 'host-inspect').length);
+  }
+}
+// Simulate clients that predate either the module or the named export.
+for (const missingModule of [true, false]) {
+  let legacy;
+  const plugin = entry.factory(id => {
+    if (id === 'react') return React;
+    if (missingModule) throw new Error('missing module');
+    return {};
+  });
+  plugin.apply({
+    effect() {},
+    slots: {
+      inject: (_slot, register) => [...register()],
+      register: ({ key }, component) => { if (key === 'everything_search') legacy = component; }
+    }
+  });
+  const props = propsFor('everything_search', searchBlock, 'result', true);
+  const fallback = nodesByClass(legacy(props), 'dpe-inspect-fallback')[0];
+  check('legacy Inspect fallback preserves action and label', fallback?.props.onClick === props.inspect && textOf(fallback) === '查看');
+}
+const startupSwitch = () => nodesByClass(settingsPanel({ view: 'page' }), 'dpe-switch')[0].props;
+check('bundle page renders the disabled-by-default automatic startup switch', startupSwitch()['aria-checked'] === false);
+await startupSwitch().onClick();
+check('switch writes only autoStart against the current revision',
+  JSON.stringify(saved) === JSON.stringify({ ops: [{ op: 'set', path: ['autoStart'], value: true }], revision: 5 }));
+snapshot.value.autoStart = true;
+snapshot.writable = false;
+check('read-only settings mirror enabled host value', startupSwitch()['aria-checked'] && startupSwitch().disabled);
+
 const collapsedSearch = search(propsFor('everything_search', searchBlock, 'result', false));
 const collapsedText = textOf(collapsedSearch);
 check('search collapsed row names the tool', collapsedText.includes('Everything 搜索'), collapsedText.slice(0, 160));
@@ -313,17 +392,19 @@ check('search card states the sort order', expandedText.includes('修改时间')
 check('search card formats the byte size', expandedText.includes('2.4 MB'), expandedText.slice(0, 500));
 check('search card marks the folder row with a slash', expandedText.includes('src/'));
 check('search card labels folder rows', expandedText.includes('文件夹'));
-check('search card discloses truncation in the footer', expandedText.includes('提高 max'), expandedText.slice(-300));
+check('short search has no paging footer or agent instructions', !/offset|max/.test(expandedText) && !nodesByClass(expandedSearch, 'dpe-pager').length);
 check('search card shows the match totals', expandedText.includes('1,234 项匹配'), expandedText.slice(0, 500));
 
 const statusCollapsed = textOf(status(propsFor('everything_status', statusBlock, 'result', false)));
 check('status row names the tool', statusCollapsed.includes('Everything 状态'), statusCollapsed.slice(0, 160));
-check('status row names the availability state', statusCollapsed.includes('可用'), statusCollapsed.slice(0, 200));
+check('status row names the availability state', statusCollapsed.includes('索引就绪'), statusCollapsed.slice(0, 200));
 check('status row carries one index counter', statusCollapsed.includes('2,784,085 项'), statusCollapsed.slice(0, 200));
 check('status row leaves the version to the body', !statusCollapsed.includes('1.4.1.1032'), statusCollapsed.slice(0, 200));
 
 const statusExpanded = textOf(status(propsFor('everything_status', statusBlock, 'result', true)));
-check('status card lists the index state', statusExpanded.includes('索引状态') && statusExpanded.includes('就绪'));
+check('status card shows readiness once', statusExpanded.split('就绪').length === 2);
+const configured = { ...statusBlock, meta: { ...statusBlock.meta, autoStart: false } };
+check('status card shows recorded startup preference', textOf(status(propsFor('everything_status', configured, 'result', true))).includes('自动启动 · 已关闭'));
 check('status card lists indexed items with separators', statusExpanded.includes('2,784,085'), statusExpanded.slice(0, 400));
 check('status card lists the SDK DLL path', statusExpanded.includes('Everything64.dll'));
 check('status card lists the platform', statusExpanded.includes('win32-x64'));
@@ -340,7 +421,7 @@ check('search card falls back to the recorded result', quietSearch.includes('Sho
 const failed = textOf(search(propsFor('everything_search', errorBlock, 'result', true)));
 check('failed search row shows the recorded failure line', failed.includes('Everything is not running'), failed.slice(0, 240));
 check('failed search row flags the missing client', failed.includes('未运行'), failed.slice(0, 240));
-check('failed search card offers the autoStart fix', failed.includes('"autoStart": true'), failed.slice(-400));
+check('failed search card points to the switch', failed.includes('自动启动 Everything'));
 
 const running = textOf(search(propsFor('everything_search', preparingBlock, 'preparing', false)));
 check('preparing search row shows the partial query', running.includes('rep'), running.slice(0, 160));
@@ -391,8 +472,49 @@ const manyBlock = {
 };
 const manyBody = textOf(search(propsFor('everything_search', manyBlock, 'result', true)));
 check('search card folds the list at 8 lines', manyBody.includes('f7.md') && !manyBody.includes('f8.md'), manyBody.slice(0, 300));
-check('search card says how many rows it folded', manyBody.includes('仅显示前 8 项（共返回 20 项）'), manyBody.slice(-300));
+check('search card navigates all saved rows', manyBody.includes('1 / 3') && manyBody.includes('下一页'));
 check('search card reports the visible/total counter', manyBody.includes('显示 8/20'), manyBody.slice(0, 300));
+
+// Exercise the real handlers with state scoped to the search body.
+const bodyElement = nodesByClass(search(propsFor('everything_search', manyBlock, 'result', true)), 'dpe-io')[0].children[0];
+const state = [];
+function draw() {
+  let i = 0;
+  const original = React.useState;
+  React.useState = initial => {
+    const index = i++;
+    state[index] ??= initial;
+    return [state[index], value => { state[index] = value; }];
+  };
+  try {
+    return bodyElement.render(bodyElement.props);
+  } finally {
+    React.useState = original;
+  }
+}
+nodesByClass(draw(), 'dpe-controls')[0].children.at(-1).props.onClick();
+check('next page shows rows 9–16', textOf(draw()).includes('f8.md') && !textOf(draw()).includes('f7.md'));
+const filterRows = value => nodesByClass(draw(), 'dpe-filter')[0].children[1].props.onChange({ target: { value } });
+filterRows('F19');
+check('filter searches all saved paths and resets pagination', nodesByClass(draw(), 'dpe-hit').length === 1 && textOf(draw()).includes('f19.md'));
+filterRows('missing');
+check('local filter miss does not claim zero index matches', textOf(draw()).includes('卡片内没有') && textOf(draw()).includes('20 项匹配'));
+let opened;
+let copied;
+sandbox.navigator.clipboard = { writeText: async path => { copied = path; } };
+sandbox.setTimeout = () => {};
+const clickable = search({ ...propsFor('everything_search', searchBlock, 'result', true), openFile: path => { opened = path; } });
+nodesByClass(clickable, 'dpe-hit-name')[0].props.onClick();
+await nodesByClass(clickable, 'dpe-copy')[1].props.onClick();
+check('file opening and folder copy receive original paths', opened === searchBlock.meta.results[0].path && copied === searchBlock.meta.results[1].path);
+const past = { ...emptySearchBlock, meta: { ...emptySearchBlock.meta, offset: 3, total: 2 } };
+check('past-end page offers restart in plain language', textOf(search(propsFor('everything_search', past, 'result', true))).includes('从头重新搜索'));
+sandbox.document.documentElement.lang = 'en';
+const continued = { ...searchBlock, meta: { ...searchBlock.meta, nextOffset: 2, sort: 'recent' } };
+const english = textOf(search(propsFor('everything_search', continued, 'result', true)));
+check('English Inspect label matches the host', english.endsWith('Inspect'));
+check('English card omits agent instructions and uses correct sort', !english.includes('offset') && english.includes('recent change'));
+sandbox.document.documentElement.lang = 'zh-CN';
 
 const interruptedBlock = {
   callId: 'call_stop',
@@ -404,8 +526,10 @@ const interruptedBlock = {
   subCalls: []
 };
 const stopped = textOf(search(propsFor('everything_search', interruptedBlock, 'result', true)));
-check('interrupted search row is treated as a failure', stopped.includes('失败'), stopped.slice(0, 240));
-check('interrupted search card still offers a fix', stopped.includes('如何修复'), stopped.slice(-300));
+check('interrupted search preserves query and cancellation', stopped.includes('已取消') && stopped.includes('needle'));
+check('user cancellation needs no repair', !stopped.includes('如何修复'));
+const capped = { ...manyBlock, meta: { ...manyBlock.meta, returned: 500, total: 800, offset: 100, nextOffset: 600, truncated: true } };
+check('capped card keeps agent pagination private', !textOf(search(propsFor('everything_search', capped, 'result', true))).includes('offset'));
 
 const statusErrorBlock = {
   callId: 'call_status_err',

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Everything 文件搜索",
-    "description": "经官方 Everything SDK 为智能体提供全盘文件搜索：毫秒级返回，无需 es.exe 与 HTTP 服务。"
+    "description": "通过官方 Everything SDK 跨盘查找文件和文件夹，在对话里翻页、筛选和复制完整路径。无需 es.exe 或 HTTP 服务。"
   }
 }
