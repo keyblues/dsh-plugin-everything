@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.3 (2026-12-27)
+
+- 适配 DSH 0.4.0-rc.1：`engines.dsh` 上限由 `<0.4.0-0` 放宽到 `<0.5.0-0`。核对 0.4.0-rc.1 变更后确认本插件未受破坏性改动影响——工具注册、`output.presentationMeta`、`Config` 实时配置 schema、`tool.call.toolview` 卡片槽位、`InspectButton` 与新版插件详情页 `plugins.bundle.config` 槽位均兼容，插件代码未改动。
+- 在 0.4.0-rc.1 实际构建与 Everything `1.4.1.1032` 上复验通过：`npm test`（单元测试、Host 投影、卡片渲染与 koffi 解析回归）、`scripts/verify-sdk.mjs`（manifest 校验、工具注册、schema 校验、Unicode 路径、排序、并发与分页）、`isNativeConfigSchema(Config)` 与 `cosmokit` volatile 互操作；客户端 `client.js` 可在内置 React `19.3.1` 下正常注册 `everything_search`、`everything_status` 与 `plugins.bundle.config` 三个槽位并生成有效元素（自动化环境，未做界面目测）。
+- README（中/英）的声明范围与固定版本示例同步更新到 1.2.3。
+
 ## v1.2.2 (2026-12-14)
 
 - 修复 `engines.dsh` 兼容范围：恢复为 `>=0.1.7-rc.1 <0.4.0-0`。v1.2.1 的
