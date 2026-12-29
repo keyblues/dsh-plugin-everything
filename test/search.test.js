@@ -102,3 +102,58 @@ test('a launch failure and cancellation during startup do not masquerade as IPC 
   await assert.rejects(pending, { name: 'AbortError' });
   service.dispose();
 });
+
+test('extended Everything SDK sort IDs decode accurately and invalid IDs still throw', () => {
+  const request = searchRequest({ query: 'a', max: 1, sort: 'name' }, config);
+  const extPage = searchPage(request, { total: 1, sort: 7, results: [row] });
+  assert.equal(extPage.actualSort, 'extension');
+  assert.equal(extPage.actualDescending, false);
+  const extMeta = searchCardMeta({ sort: 'name' }, extPage);
+  assert.equal(extMeta.sort, 'extension');
+  assert.equal(extMeta.descending, false);
+
+  const accessedPage = searchPage(request, { total: 1, sort: 24, results: [row] });
+  assert.equal(accessedPage.actualSort, 'date-accessed');
+  assert.equal(accessedPage.actualDescending, true);
+
+  for (const badSort of [99, -1, 1.5]) {
+    assert.throws(() => searchPage(request, { total: 1, sort: badSort, results: [row] }), /unexpected sort order/);
+  }
+});
+
+test('renderSearch formats byte unit boundaries without rounding up to 1024', () => {
+  const text = renderSearch({}, {
+    query: 'q',
+    total: 2,
+    returned: 2,
+    truncated: false,
+    results: [
+      { path: 'C:\\a.bin', name: 'a.bin', folder: false, size: 1024 * 1024 - 1 },
+      { path: 'C:\\b.bin', name: 'b.bin', folder: false, size: 1023 * 1024 }
+    ]
+  })[0].text;
+  assert.match(text, /a\.bin \(1\.0 MB\)/);
+  assert.match(text, /b\.bin \(1023 KB\)/);
+});
+
+test('service normalizes non-Error throws and adds punctuation before search hints', async () => {
+  const mock = {
+    request: async () => {
+      throw Object.assign(new Error('ENOENT'), { code: 42, hint: 'Retry later.' });
+    }
+  };
+  const service = createService(config, mock, undefined, 'win32-x64');
+  const numericStatus = await service.status();
+  assert.equal(numericStatus.errorCode, 'SDK');
+  assert.equal(numericStatus.error, 'ENOENT');
+
+  mock.request = async () => { throw 'raw failure'; };
+  const stringStatus = await service.status();
+  assert.equal(stringStatus.errorCode, 'SDK');
+  assert.equal(stringStatus.error, 'raw failure');
+
+  mock.request = async () => {
+    throw Object.assign(new Error('ENOENT'), { code: 'START_FAILED' });
+  };
+  await assert.rejects(service.search({ query: '' }), /ENOENT\. Check everythingPath/);
+});

@@ -47,6 +47,7 @@ const sandbox = {
     querySelector: () => null
   },
   navigator: { language: 'zh-CN' },
+  clearTimeout: () => {},
   console
 };
 vm.createContext(sandbox);
@@ -77,6 +78,8 @@ const React = {
   createElement,
   useCallback: fn => fn,
   useSyncExternalStore: (_subscribe, get) => get(),
+  useRef: initial => ({ current: initial }),
+  useEffect: () => {},
   Component: FakeComponent,
   useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}]
 };
@@ -606,6 +609,138 @@ const emptyStatusErrorBlock = {
 };
 const emptyStatusLines = nodesByClass(status(propsFor('everything_status', emptyStatusErrorBlock, 'result', true)), 'dpe-line');
 check('failed status card omits an empty message line', emptyStatusLines.length === 2, String(emptyStatusLines.length));
+const emptyStatusNoInspect = status({ ...propsFor('everything_status', emptyStatusErrorBlock, 'result', false), inspect: undefined });
+check('failed status card without inspect stays expandable', nodesByClass(emptyStatusNoInspect, 'dpe-row')[0]?.props['data-expandable'] === 'true');
+
+// Regression: missing config form renders null instead of throwing.
+let missingFormPanel;
+moduleExports.apply({
+  inject: (_names, callback) => callback({
+    slots: {
+      inject: (_slot, fn) => fn(),
+      register: (_opts, component) => { missingFormPanel = component; return () => {}; }
+    },
+    configForms: { get: () => undefined }
+  }),
+  get: () => undefined,
+  effect: () => {},
+  slots: { inject: () => {}, register: () => () => {} }
+});
+check('settings panel returns null when config form is missing', missingFormPanel?.({ view: 'page' }) === null);
+
+// Regression: unprojected ok result with empty content and inspect omits empty .dpe-io box.
+const emptyOkBlock = {
+  callId: 'call_empty_ok',
+  kind: 'result',
+  content: [],
+  isError: false,
+  args: argsView({ query: 'empty' }),
+  subCalls: []
+};
+const emptyOkTree = search(propsFor('everything_search', emptyOkBlock, 'result', true));
+check('unprojected empty ok result omits empty io box', nodesByClass(emptyOkTree, 'dpe-io').length === 0);
+check('unprojected empty ok result omits dangling aria-controls', nodesByClass(emptyOkTree, 'dpe-row')[0]?.props['aria-controls'] === undefined);
+
+// Regression: formatBytes boundary, root folder label, empty snapshot without filter, and extended sort labels.
+const edgeSearchBlock = {
+  callId: 'call_edge',
+  kind: 'result',
+  content: [{ type: 'text', text: 'Showing 2 of 2 matches.' }],
+  isError: false,
+  meta: {
+    version: 1,
+    query: 'edge',
+    total: 2,
+    returned: 2,
+    truncated: false,
+    sort: 'extension',
+    descending: false,
+    shown: 2,
+    results: [
+      { path: 'C:\\big.bin', name: 'big.bin', folder: false, size: 1024 * 1024 - 1 },
+      { path: 'C:\\', name: 'C:\\', folder: true }
+    ]
+  },
+  args: argsView({ query: 'edge' }),
+  subCalls: []
+};
+const edgeZh = textOf(search(propsFor('everything_search', edgeSearchBlock, 'result', true)));
+check('client formats 1048575 bytes as 1.0 MB', edgeZh.includes('1.0 MB') && !edgeZh.includes('1024 KB'), edgeZh);
+check('root folder label does not append a duplicate slash', edgeZh.includes('C:\\') && !edgeZh.includes('C:\\/'), edgeZh);
+check('extended sort label renders in Chinese', edgeZh.includes('扩展名'), edgeZh);
+sandbox.document.documentElement.lang = 'en';
+const edgeEn = textOf(search(propsFor('everything_search', edgeSearchBlock, 'result', true)));
+check('extended sort label renders in English', edgeEn.includes('extension'), edgeEn);
+sandbox.document.documentElement.lang = 'zh-CN';
+
+const emptyRowsSnapshotBlock = {
+  callId: 'call_empty_rows_snapshot',
+  kind: 'result',
+  content: [{ type: 'text', text: 'Showing 5 of 5 matches.' }],
+  isError: false,
+  meta: {
+    version: 1,
+    query: 'q',
+    total: 5,
+    returned: 5,
+    truncated: false,
+    sort: 'name',
+    descending: false,
+    shown: 0,
+    results: []
+  },
+  args: argsView({ query: 'q' }),
+  subCalls: []
+};
+const emptyRowsText = textOf(search(propsFor('everything_search', emptyRowsSnapshotBlock, 'result', true)));
+check('empty snapshot without filter does not claim filter miss', !emptyRowsText.includes('卡片内没有'), emptyRowsText);
+
+// Regression: SearchHit double copy clears the prior timeout and collapsing clears manual copy state.
+const hitElement = nodesByClass(search(propsFor('everything_search', searchBlock, 'result', true)), 'dpe-hit-list')[0].children[0];
+const hitStates = [];
+const hitRefs = [];
+const clearedTimers = [];
+let nextTimerId = 1;
+const prevSetTimeout = sandbox.setTimeout;
+const prevClearTimeout = sandbox.clearTimeout;
+const prevClipboard = sandbox.navigator.clipboard;
+sandbox.setTimeout = () => nextTimerId++;
+sandbox.clearTimeout = id => { clearedTimers.push(id); };
+sandbox.navigator.clipboard = { writeText: async () => {} };
+function drawHit(row) {
+  let stateIndex = 0;
+  let refIndex = 0;
+  const origState = React.useState;
+  const origRef = React.useRef;
+  React.useState = initial => {
+    const idx = stateIndex++;
+    if (!(idx in hitStates)) hitStates[idx] = typeof initial === 'function' ? initial() : initial;
+    return [hitStates[idx], value => { hitStates[idx] = typeof value === 'function' ? value(hitStates[idx]) : value; }];
+  };
+  React.useRef = initial => {
+    const idx = refIndex++;
+    if (!(idx in hitRefs)) hitRefs[idx] = { current: initial };
+    return hitRefs[idx];
+  };
+  try {
+    return hitElement.render({ row, localeTag: 'zh-CN', t: key => key });
+  } finally {
+    React.useState = origState;
+    React.useRef = origRef;
+  }
+}
+const sampleRow = searchBlock.meta.results[0];
+await nodesByClass(drawHit(sampleRow), 'dpe-copy')[0].props.onClick();
+await nodesByClass(drawHit(sampleRow), 'dpe-copy')[0].props.onClick();
+check('rapid double copy clears prior timeout', clearedTimers.includes(1), JSON.stringify(clearedTimers));
+sandbox.navigator.clipboard = { writeText: async () => { throw new Error('denied'); } };
+await nodesByClass(drawHit(sampleRow), 'dpe-copy')[0].props.onClick();
+check('failed copy enters manual state and expands path', hitStates[0] === true && hitStates[1] === 'manual', JSON.stringify(hitStates));
+nodesByClass(drawHit(sampleRow), 'dpe-hit-path')[0].props.onClick();
+check('collapsing path resets manual copy state', hitStates[0] === false && hitStates[1] === 'copy', JSON.stringify(hitStates));
+sandbox.setTimeout = prevSetTimeout;
+sandbox.clearTimeout = prevClearTimeout;
+sandbox.navigator.clipboard = prevClipboard;
 
 const boundaryElement = search(propsFor('everything_search', searchBlock, 'result', false));
 check('each card render is wrapped in a crash boundary', boundaryElement.render?.name === 'CardBoundary', boundaryElement.render?.name);

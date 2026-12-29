@@ -125,7 +125,7 @@ process.on('message', message => {
     reply = {
       ok: false,
       errorCode: api ? 'SDK_CALL_FAILED' : 'SDK_LOAD_FAILED',
-      error: (api ? 'Everything SDK call failed: ' : 'Everything SDK DLL failed to load: ') + error.message
+      error: (api ? 'Everything SDK call failed: ' : 'Everything SDK DLL failed to load: ') + ((error && error.message) || String(error))
     };
   }
   if (!process.connected) process.exit(0);

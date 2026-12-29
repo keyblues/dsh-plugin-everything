@@ -47,9 +47,16 @@ window.__ModuleLoader__.load({
         'search.sort.name': 'name',
         'search.sort.path': 'path',
         'search.sort.size': 'size',
+        'search.sort.extension': 'extension',
+        'search.sort.type': 'type',
         'search.sort.date-created': 'created date',
         'search.sort.date-modified': 'modified date',
+        'search.sort.attributes': 'attributes',
+        'search.sort.file-list-filename': 'file list',
+        'search.sort.run-count': 'run count',
         'search.sort.recent': 'recent change',
+        'search.sort.date-accessed': 'accessed date',
+        'search.sort.date-run': 'date run',
         'search.emptyTitle': 'No matching files or folders',
         'search.emptyHint': 'Try a broader term, a * wildcard, or drop filters such as ext:.',
         'search.folderWord': 'folder',
@@ -135,9 +142,16 @@ window.__ModuleLoader__.load({
         'search.sort.name': '名称',
         'search.sort.path': '路径',
         'search.sort.size': '大小',
+        'search.sort.extension': '扩展名',
+        'search.sort.type': '类型',
         'search.sort.date-created': '创建时间',
         'search.sort.date-modified': '修改时间',
+        'search.sort.attributes': '属性',
+        'search.sort.file-list-filename': '文件列表',
+        'search.sort.run-count': '运行次数',
         'search.sort.recent': '最近变更',
+        'search.sort.date-accessed': '访问时间',
+        'search.sort.date-run': '运行时间',
         'search.emptyTitle': '没有匹配的文件或文件夹',
         'search.emptyHint': '试试更宽泛的关键词、* 通配符，或去掉 ext: 之类的筛选条件。',
         'search.folderWord': '文件夹',
@@ -317,7 +331,7 @@ window.__ModuleLoader__.load({
       const units = ['KB', 'MB', 'GB', 'TB'];
       let value = bytes / 1024;
       let unit = 0;
-      while (value >= 1024 && unit < units.length - 1) {
+      while (value >= 1023.5 && unit < units.length - 1) {
         value /= 1024;
         unit += 1;
       }
@@ -374,17 +388,17 @@ window.__ModuleLoader__.load({
             name: typeof row.name === 'string' && row.name !== '' ? row.name : row.path,
             folder: row.folder === true
           };
-          if (Number.isFinite(row.size)) normalized.size = row.size;
+          if (!normalized.folder && Number.isFinite(row.size) && row.size >= 0) normalized.size = row.size;
           if (typeof row.modified === 'string') normalized.modified = row.modified;
           rows.push(normalized);
         }
       }
       return {
         query: typeof meta.query === 'string' ? meta.query : '',
-        total: Number.isFinite(meta.total) ? meta.total : rows.length,
-        returned: Number.isFinite(meta.returned) ? meta.returned : rows.length,
+        total: Number.isFinite(meta.total) && meta.total >= 0 ? meta.total : rows.length,
+        returned: Number.isFinite(meta.returned) && meta.returned >= 0 ? meta.returned : rows.length,
         truncated: meta.truncated === true,
-        offset: Number.isSafeInteger(meta.offset) ? meta.offset : 0,
+        offset: Number.isSafeInteger(meta.offset) && meta.offset >= 0 ? meta.offset : 0,
         sort: typeof meta.sort === 'string' ? meta.sort : 'name',
         descending: meta.descending === true,
         rows
@@ -580,6 +594,7 @@ window.__ModuleLoader__.load({
       const { toolName, title, glyph, summary, summaryTone, suffix, state, expandable } = props;
       const { disclosure, body, inspect, t, callId, bodyLabel } = props;
       const bodyId = callId === undefined ? undefined : `dpe-body-${callId}`;
+      const hasBody = body !== null && body !== undefined && body !== false;
       const open = expandable && disclosure.expanded;
       const onKeyDown = (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -591,7 +606,7 @@ window.__ModuleLoader__.load({
       if (expandable) {
         rowProps.tabIndex = 0;
         rowProps['aria-expanded'] = open ? 'true' : 'false';
-        if (bodyId !== undefined) rowProps['aria-controls'] = bodyId;
+        if (bodyId !== undefined && hasBody) rowProps['aria-controls'] = bodyId;
         rowProps['data-expandable'] = 'true';
         rowProps.onClick = disclosure.toggle;
         rowProps.onKeyDown = onKeyDown;
@@ -623,16 +638,17 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dpe-body' },
-            h(
-              'div',
-              {
-                className: 'dpe-io',
-                id: bodyId,
-                role: bodyLabel === undefined ? undefined : 'group',
-                'aria-label': bodyLabel
-              },
-              body
-            ),
+            hasBody &&
+              h(
+                'div',
+                {
+                  className: 'dpe-io',
+                  id: bodyId,
+                  role: bodyLabel === undefined ? undefined : 'group',
+                  'aria-label': bodyLabel
+                },
+                body
+              ),
             typeof inspect === 'function' && h(InspectButton, { label: t('inspect'), onClick: inspect })
           )
       );
@@ -664,21 +680,40 @@ window.__ModuleLoader__.load({
     //#region everything_search
     /** Sort-order label key lookup with a safe default. */
     function sortLabelKey(sort) {
-      const known = ['name', 'path', 'size', 'date-created', 'date-modified', 'recent'];
+      const known = [
+        'name', 'path', 'size', 'extension', 'type', 'date-created', 'date-modified',
+        'attributes', 'file-list-filename', 'run-count', 'recent', 'date-accessed', 'date-run'
+      ];
       return `search.sort.${known.includes(sort) ? sort : 'name'}`;
     }
 
     function SearchHit({ row, openFile, localeTag, t }) {
       const [expanded, setExpanded] = React.useState(false);
       const [copy, setCopy] = React.useState('copy');
-      const label = row.folder ? row.name + '/' : row.name;
+      const timerRef = React.useRef(null);
+      React.useEffect(() => () => {
+        if (timerRef.current !== null && typeof clearTimeout === 'function') clearTimeout(timerRef.current);
+      }, []);
+      const label = row.folder ? (/[\\/]$/.test(row.name) ? row.name : row.name + '/') : row.name;
       const canOpen = !row.folder && typeof openFile === 'function';
+      const clearTimer = () => {
+        if (timerRef.current !== null && typeof clearTimeout === 'function') {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+      };
       const copyPath = async () => {
+        clearTimer();
         try {
           await navigator.clipboard.writeText(row.path);
+          clearTimer();
           setCopy('copied');
-          setTimeout(() => setCopy('copy'), 1600);
+          timerRef.current = setTimeout(() => {
+            timerRef.current = null;
+            setCopy('copy');
+          }, 1600);
         } catch {
+          clearTimer();
           setExpanded(true);
           setCopy('manual');
         }
@@ -696,7 +731,11 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button', className: 'dpe-hit-path', title: row.path,
             'aria-expanded': expanded, 'aria-label': t('search.path', { name: row.name }),
-            onClick: () => setExpanded(!expanded)
+            onClick: () => {
+              const next = !expanded;
+              setExpanded(next);
+              if (!next && copy === 'manual') setCopy('copy');
+            }
           }, compactParentPath(parentPath(row.path)) || row.path)
         ),
         h('span', { className: 'dpe-hit-meta' }, row.folder ? t('search.folderWord') : formatBytes(row.size) || '—'),
@@ -719,10 +758,11 @@ window.__ModuleLoader__.load({
       const count = n => formatCount(n, localeTag);
       const term = filter.trim().toLowerCase();
       const matches = term ? model.rows.filter(row => row.path.toLowerCase().includes(term)) : model.rows;
-      const start = page * CARD_ROW_DISPLAY;
+      const pages = Math.ceil(matches.length / CARD_ROW_DISPLAY);
+      const currentPage = pages > 0 ? Math.min(page, pages - 1) : 0;
+      const start = currentPage * CARD_ROW_DISPLAY;
       const visible = matches.slice(start, start + CARD_ROW_DISPLAY);
       const end = start + visible.length;
-      const pages = Math.ceil(matches.length / CARD_ROW_DISPLAY);
       const total = model.total === 1 ? t('search.matchOne') : t('search.matches', { total: count(model.total) });
       const updateFilter = value => {
         setFilter(value);
@@ -770,15 +810,22 @@ window.__ModuleLoader__.load({
           ...['name', 'size', 'modified'].map(key => h('span', { key }, t('search.' + key)))
         ),
         visible.length > 0
-          ? h('ul', { className: 'dpe-hit-list' },
-              visible.map(row => h(SearchHit, { key: row.path, row, openFile, localeTag, t })))
-          : h('div', { className: 'dpe-empty' }, t('search.localEmpty')),
+          ? h('ul', { className: 'dpe-hit-list' }, (() => {
+              const seen = new Map();
+              return visible.map(row => {
+                const n = seen.get(row.path) ?? 0;
+                seen.set(row.path, n + 1);
+                const key = n === 0 ? row.path : `${row.path}\0${n}`;
+                return h(SearchHit, { key, row, openFile, localeTag, t });
+              });
+            })())
+          : term !== '' ? h('div', { className: 'dpe-empty' }, t('search.localEmpty')) : null,
         pages > 1 && h('div', { className: 'dpe-pager' },
           h('span', { role: 'status' }, range()),
           h('div', { className: 'dpe-controls' },
-            h('button', { type: 'button', disabled: page === 0, onClick: () => setPage(page - 1) }, t('search.prev')),
-            h('span', null, (page + 1) + ' / ' + pages),
-            h('button', { type: 'button', disabled: page + 1 >= pages, onClick: () => setPage(page + 1) }, t('search.next'))
+            h('button', { type: 'button', disabled: currentPage === 0, onClick: () => setPage(currentPage - 1) }, t('search.prev')),
+            h('span', null, (currentPage + 1) + ' / ' + pages),
+            h('button', { type: 'button', disabled: currentPage + 1 >= pages, onClick: () => setPage(currentPage + 1) }, t('search.next'))
           )
         ),
         model.rows.length < model.returned && h('div', { className: 'dpe-note' },
@@ -833,16 +880,16 @@ window.__ModuleLoader__.load({
         } else if (model !== null) {
           body = h(SearchBody, { key: props.callId, model, localeTag, openFile, t });
         } else {
-          body = h(RecordedBody, { title: t('search.recordedResult'), text: recorded });
+          body = recorded !== '' ? h(RecordedBody, { title: t('search.recordedResult'), text: recorded }) : null;
         }
       }
-      const expandable = phase === 'result' && (model !== null || recorded !== '' || typeof inspect === 'function');
+      const expandable = phase === 'result' && (body !== null || typeof inspect === 'function');
       const resultsLabel =
         model === null
           ? undefined
           : model.total === 0
             ? t('search.resultsAriaEmpty')
-            : model.total === 1
+            : model.total === 1 && model.returned === 1
               ? t('search.resultsAriaOne')
               : t('search.resultsAria', {
                   returned: formatCount(model.returned, localeTag),
@@ -954,10 +1001,10 @@ window.__ModuleLoader__.load({
         } else if (model !== null) {
           body = h(StatusBody, { model, t });
         } else {
-          body = h(RecordedBody, { title: t('search.recordedResult'), text: recorded });
+          body = recorded !== '' ? h(RecordedBody, { title: t('search.recordedResult'), text: recorded }) : null;
         }
       }
-      const expandable = phase === 'result' && (model !== null || recorded !== '' || typeof inspect === 'function');
+      const expandable = phase === 'result' && (body !== null || typeof inspect === 'function');
 
       return h(CardShell, {
         toolName: props.toolName,
@@ -981,25 +1028,29 @@ window.__ModuleLoader__.load({
     // The host owns the value, its revision and persistence in the current profile.
     function StartupSetting({ form, t: bound }) {
       const t = makeTranslator(bound);
-      const snapshot = React.useSyncExternalStore(
-        React.useCallback(listener => form.subscribe(listener), [form]),
-        () => form.getSnapshot()
+      const subscribe = React.useCallback(
+        listener => (typeof form.subscribe === 'function' ? form.subscribe(listener) : () => {}),
+        [form]
       );
+      const snapshot = React.useSyncExternalStore(subscribe, () => form.getSnapshot());
       const [saving, setSaving] = React.useState(false);
       const [failed, setFailed] = React.useState(false);
-      const ready = snapshot.status === 'ready' && typeof snapshot.value?.autoStart === 'boolean';
+      const savingRef = React.useRef(false);
+      const ready = snapshot?.status === 'ready' && typeof snapshot?.value?.autoStart === 'boolean';
       const enabled = ready && snapshot.value.autoStart;
-      const writable = ready && snapshot.writable;
+      const writable = ready && snapshot?.writable === true;
       const toggle = async () => {
-        if (!writable || saving) return;
+        if (!writable || saving || savingRef.current) return;
+        savingRef.current = true;
         setSaving(true);
         setFailed(false);
         try {
           const ops = [{ op: 'set', path: ['autoStart'], value: !enabled }];
-          setFailed(!await form.mutate(ops, snapshot.revision));
+          setFailed(!await form.mutate(ops, snapshot?.revision));
         } catch {
           setFailed(true);
         } finally {
+          savingRef.current = false;
           setSaving(false);
         }
       };
@@ -1009,7 +1060,7 @@ window.__ModuleLoader__.load({
           h('small', { id: 'dpe-start-description' }, t('settings.help')),
           failed && h('small', { role: 'alert' }, t('settings.failed')),
           saving && h('small', { role: 'status' }, t('settings.saving')),
-          !writable && snapshot.status !== 'loading' && h('small', null, t('settings.readOnly'))
+          !writable && snapshot?.status !== 'loading' && h('small', null, t('settings.readOnly'))
         ),
         h('button', {
           className: 'dpe-switch', type: 'button', role: 'switch', disabled: !writable || saving,
@@ -1063,7 +1114,7 @@ window.__ModuleLoader__.load({
     /** Render one card inside the crash boundary without owning any hook itself. */
     function guarded(Card) {
       return function GuardedCard(cardProps) {
-        return h(CardBoundary, { cardProps }, h(Card, cardProps));
+        return h(CardBoundary, { key: cardProps?.callId, cardProps }, h(Card, cardProps));
       };
     }
 
@@ -1109,7 +1160,11 @@ window.__ModuleLoader__.load({
       ctx.inject?.(['configForms', 'slots'], settings => {
         settings.slots.inject('plugins.bundle.config', () => settings.slots.register(
           { name: 'plugins.bundle.config', key: 'dsh-plugin-everything', locale: NS },
-          props => h(StartupSetting, { form: settings.configForms.get('everything'), t: props.t })
+          props => {
+            const form = settings.configForms?.get?.('everything');
+            if (!form || typeof form.getSnapshot !== 'function') return null;
+            return h(StartupSetting, { form, t: props?.t });
+          }
         ));
       });
     }

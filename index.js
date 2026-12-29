@@ -75,12 +75,13 @@ function buildSearchTool(config, service) {
       presentationMeta: searchCardMeta
     },
     presentCall(args) {
-      const requested = args.query;
+      const input = args !== null && typeof args === 'object' && !Array.isArray(args) ? args : {};
+      const requested = input.query;
       return {
         card: 'generic',
         title: `Search files: ${typeof requested === 'string' && requested !== '' ? requested : '(all items)'}`,
         kind: 'search',
-        rawInput: { ...args }
+        rawInput: { ...input }
       };
     },
     execute: service.search

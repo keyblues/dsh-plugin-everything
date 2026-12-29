@@ -172,3 +172,31 @@ test('real child process worker recovers immediately after hard-killing an unint
   assert.ok(Number.isInteger(recovered.pid));
   assert.notEqual(recovered.pid, first.pid);
 });
+
+test('acquireBridge double release does not dispose another active user', t => {
+  const key = 'C:\\test-acquire-double-release\\Everything64.dll';
+  const first = acquireBridge(key);
+  const second = acquireBridge(key);
+  first.release();
+  first.release();
+  const third = acquireBridge(key);
+  t.after(() => {
+    second.release();
+    third.release();
+  });
+  assert.equal(third.bridge, second.bridge);
+});
+
+test('SdkBridge.request after dispose rejects without spawning a worker', async () => {
+  let starts = 0;
+  const bridge = new SdkBridge('test', () => {
+    starts++;
+    return new StubWorker();
+  });
+  bridge.dispose();
+  await assert.rejects(
+    bridge.request({ type: 'status' }, 2000, new AbortController().signal),
+    /disposed/
+  );
+  assert.equal(starts, 0);
+});

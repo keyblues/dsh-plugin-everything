@@ -148,6 +148,41 @@ lossless(partialStatus);
 assert.equal(typeof partialStatus.platform, 'string');
 assert.ok(partialStatus.platform.length > 0, 'platform falls back to the runtime platform');
 assert.equal(partialStatus.sdkDll, '');
+
+for (const args of [undefined, null]) {
+  const call = search.presentCall(args);
+  assert.equal(call.card, 'generic');
+  assert.equal(call.kind, 'search');
+  assert.equal(typeof call.title, 'string');
+  assert.deepEqual(call.rawInput, {});
+}
+
+const nullSearchMeta = search.output.presentationMeta({}, null);
+lossless(nullSearchMeta);
+assert.equal(nullSearchMeta.version, 1);
+assert.deepEqual(nullSearchMeta.results, []);
+
+const nullStatusMeta = status.output.presentationMeta({}, null);
+lossless(nullStatusMeta);
+assert.equal(nullStatusMeta.version, 1);
+assert.equal(nullStatusMeta.available, false);
+
+const sanitizedMeta = search.output.presentationMeta(
+  { sort: 'name' },
+  {
+    query: 'q',
+    total: 1,
+    returned: 1,
+    truncated: false,
+    actualSort: 'extension',
+    actualDescending: true,
+    results: [{ path: 'C:\\a.txt', name: 'a.txt', folder: false, size: -5 }]
+  }
+);
+lossless(sanitizedMeta);
+assert.equal(sanitizedMeta.sort, 'extension');
+assert.equal(sanitizedMeta.descending, true);
+assert.equal(Object.hasOwn(sanitizedMeta.results[0], 'size'), false);
 //#endregion
 
 //#region model-facing text is unchanged by the bridge
