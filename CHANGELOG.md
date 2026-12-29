@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.4 (2026-12-29)
+
+- 修复 `lib/bridge.js` 生命周期与引用计数问题：`SdkBridge` 在 `dispose()` 后不再允许后续请求拉起僵尸工作进程；`acquireBridge().release()` 改为幂等，避免重复释放误销毁其他使用方的共享桥接；关闭子进程期间保留错误监听。
+- 修复 `lib/search.js` / `lib/presentation.js` / `index.js` 边界与排序问题：支持解码全部 13 种官方 Everything SDK 排序（避免扩展排序触发意外报错），`searchCardMeta` 与前端卡片同步保留并翻译这些排序名；修正 `formatBytes()` 在 `1023.5` 边界进位为 `1024 KB` 的问题；加固 `presentCall` 与 `presentationMeta` 对空/负数输入的容错。
+- 加固 `lib/service.js` 与 `sdk-worker.cjs` 错误与信号处理：`launch()` 清理多余事件监听，`waitForStart()` 立即响应已取消信号，`search()` 补齐错误与提示间标点，`status()` 规范化非 `Error` 抛出与非字符串错误码以满足输出 schema。
+- 修复 `client.js` 卡片与设置页交互问题：缺少 `configForms` 表单时安全返回空并防止开关双击并发提交；`SearchHit` 管理复制提示定时器避免竞态与泄漏、收起路径重置手动复制提示、盘符根目录不重复追加 `/`；修正无 `inspect` 错误卡无法展开、空内容卡片渲染空 `.dpe-io` 边框、空快照误报筛选未命中、页码钳位、重复路径 key 冲突及 `CardBoundary` 跨调用复位。
+- 补充全套回归测试并在本机 Everything `1.4.1.1032` 上复验通过；README（中/英）中的固定版本示例同步更新到 1.2.4。
+
 ## v1.2.3 (2026-12-27)
 
 - 适配 DSH 0.4.0-rc.1：`engines.dsh` 上限由 `<0.4.0-0` 放宽到 `<0.5.0-0`。核对 0.4.0-rc.1 变更后确认本插件未受破坏性改动影响——工具注册、`output.presentationMeta`、`Config` 实时配置 schema、`tool.call.toolview` 卡片槽位、`InspectButton` 与新版插件详情页 `plugins.bundle.config` 槽位均兼容，插件代码未改动。
